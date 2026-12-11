@@ -1,5 +1,5 @@
 /** 阅读文本块类别，列表中的独立段落也归属当前层级 */
-export type ReadingBlockKind = "paragraph" | "heading" | "list";
+export type ReadingBlockKind = "paragraph" | "heading" | "list" | "quote";
 /** 阅读会话专用选区，DOM 和偏移不进入学习库 */
 export interface ReadingBlock {
     /** 当前块的结构类别 */
@@ -14,11 +14,12 @@ export interface ReadingBlock {
     end: number;
 }
 /** 不参与阅读选区的代码、翻译和界面区域 */
-const excluded = ".callout, blockquote, pre, code, .markdown-embed, .frontmatter, .lingualeaf-modal, input, button, .list-bullet, .list-number, .heading-collapse-indicator, .collapse-indicator";
+const excluded = ".callout, [data-callout], blockquote blockquote, blockquote li, pre, code, .markdown-embed, .frontmatter, .lingualeaf-modal, input, button, .list-bullet, .list-number, .heading-collapse-indicator, .collapse-indicator";
 /** 为真实文字节点确定唯一的阅读块 */
 function owner(node: Node): HTMLElement | null {
     // 紧凑列表没有 p，宽松列表优先取 p，嵌套列表使用最近的 li。
-    return node.parentElement?.closest<HTMLElement>("p, li, h1, h2, h3, h4, h5, h6") || null;
+    const element = node.parentElement?.closest<HTMLElement>("p, li, h1, h2, h3, h4, h5, h6") || null;
+    return element?.closest("blockquote") && (element.tagName !== "P" || element.parentElement?.tagName !== "BLOCKQUOTE") ? null : element;
 }
 /** 读取同一块内的文本节点，子列表、其他段落和装饰不混入语境 */
 function textNodes(element: HTMLElement): Array<Text | HTMLBRElement> {
@@ -68,5 +69,8 @@ export function selectedReadingBlock(range: Range, content: HTMLElement): Readin
         if (portion) { if (start < 0) start = text.length + portion.start; end = text.length + portion.end; }
         text += textNode.nodeType === 3 ? (textNode as Text).data : "\n";
     }
-    return { element, text, start, end, kind: /^H[1-6]$/.test(element.tagName) ? "heading" : element.closest("li") ? "list" : "paragraph" };
+    // 引文使用独立块类型，避免和相同文字的正文段落混配。
+    const kind = element.parentElement?.tagName === "BLOCKQUOTE" ? "quote"
+        : /^H[1-6]$/.test(element.tagName) ? "heading" : element.closest("li") ? "list" : "paragraph";
+    return { element, text, start, end, kind };
 }

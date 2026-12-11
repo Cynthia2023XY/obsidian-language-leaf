@@ -26,13 +26,12 @@ async function fixture() {
 }
 
 describe("独立学习库真实磁盘行为", () => {
-    it("来源不存在也能编辑和评分，重新连接保留内容与进度", async () => {
+    it("来源不存在也能改词，重新连接保留出处与评分进度", async () => {
         // 虚构的来源文章从未创建，验证复习不依赖原库。
         const { library } = await fixture();
         await library.save(card, { vaultId: "vault-one", vaultName: "Missing", path: "missing.md" }, "capture-one");
         // 新实例读取同一数据源。
         const other = new LearningLibrary(library.port.directory);
-        await other.save({ ...card, meaning: "独立修改" }, undefined, undefined, 1);
         // 评分引擎直接使用外部事件文件。
         const store = new ReviewStore(other.port, "LinguaLeafData");
         // 评分前状态和输出来自正式 FSRS 引擎。
@@ -40,8 +39,17 @@ describe("独立学习库真实磁盘行为", () => {
         // 准备实际评分，检查可重启恢复。
         const prepared = prepare(card.id, before, new Date(), .9);
         await store.append({ schema: 1, id: "grade-one", cardId: card.id, at: new Date().toISOString(), session: "test", kind: "grade", before, after: { ...before, revision: 1, card: prepared.choices[3] }, rating: 3, library: "ts-fsrs@5.4.1", retention: .9 });
-        expect((await library.catalog()).records[0].card.meaning).toBe("独立修改");
-        expect((await new ReviewStore(library.port, "LinguaLeafData").state(card.id)).revision).toBe(1);
+        // 同名词条已有另一张语境卡，改词后共用词条身份，但各自保留资料身份。
+        const existing = await other.save({ ...card, id: "card-existing", expressionId: "expression-existing", text: "green leaf" });
+        // 改词前的完整排期，包含下次复习时间。
+        const progress = await store.state(card.id);
+        await other.save({ ...card, text: "green leaf", kind: "phrase", meaning: "独立修改" }, undefined, undefined, 1);
+        expect((await library.catalog()).records).toMatchObject([
+            { card: { id: card.id, expressionId: existing.card.expressionId, text: "green leaf", meaning: "独立修改" },
+                sources: [{ vaultId: "vault-one", path: "missing.md" }] },
+            { card: existing.card },
+        ]);
+        expect((await new ReviewStore(library.port, "LinguaLeafData").state(card.id))).toEqual(progress);
     });
     it("重复收录幂等，旧版本编辑被拒绝，软删除不会由旧请求复活", async () => {
         // 两次同请求只记一次主动收录。

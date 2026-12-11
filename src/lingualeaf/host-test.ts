@@ -3,7 +3,7 @@ import { ReviewService } from "./review/service";
 import { describe, it, expect, vi } from "vitest";
 import { TFile, MarkdownView } from "obsidian";
 import { LeafHost } from "./host";
-import { parseCards } from "./article";
+import { parseCards, renderCard } from "./article";
 import { MigrationService } from "./review/migration";
 import { ReviewStore, prepare } from "./review/engine";
 import type { LeafCard } from "./domain";
@@ -55,6 +55,37 @@ function fixture() {
 }
 
 describe("文章写入与崩溃恢复", () => {
+    it("改名保留同一张随文卡的出处和排期，拒绝覆盖排在前面的同名卡", async () => {
+        // 同名目标放在原卡前面，复现过去仅按匹配顺序查找导致的覆盖风险。
+        const setup = fixture();
+        // 原卡已积累的随文复习排期。
+        const schedule = "<!--SR:!2026-10-22,3,250-->";
+        // 模拟同一篇笔记独立收录过另一个词。
+        const other = { ...setup.card, id: "other-card", expressionId: "other-expression", text: "memo" };
+        // 完整文章来源及已有卡片区。
+        const original = `An old bookmark.\n\n${renderCard(other, "?")}\n\n${renderCard(setup.card, "?", schedule)}`;
+        setup.files.set(setup.file.path, original);
+        await expect(setup.host.save(setup.file, { ...setup.card, text: " MEMO " })).rejects.toThrow("已有同名卡片");
+        expect(setup.files.get(setup.file.path)).toBe(original);
+        await setup.host.save(setup.file, { ...setup.card, text: "page marker", kind: "phrase" });
+        expect(parseCards(setup.files.get(setup.file.path)!, "?")).toMatchObject([
+            { card: other },
+            { card: { ...setup.card, text: "page marker", kind: "phrase" }, schedule },
+        ]);
+        expect((await setup.host.scan()).find(item => item.card.id === setup.card.id)?.path).toBe(setup.file.path);
+    });
+    it("写入瞬间新增同名卡也拒绝改名，恢复时保留两张原卡", async () => {
+        // 模拟另一窗口在预检后原子写入目标词条。
+        const setup = fixture();
+        await setup.host.save(setup.file, setup.card);
+        // 保留原文和并发窗口各自的写入字节。
+        const concurrentSource = setup.files.get(setup.file.path)! + "\n\n" +
+            renderCard({ ...setup.card, id: "concurrent-card", expressionId: "concurrent-expression", text: "memo" }, "?");
+        setup.beforeProcess(() => setup.files.set(setup.file.path, concurrentSource));
+        await expect(setup.host.save(setup.file, { ...setup.card, text: "memo" })).rejects.toThrow("已有同名卡片");
+        expect(await setup.host.recover()).toEqual([]);
+        expect(setup.files.get(setup.file.path)).toBe(concurrentSource);
+    });
     it("SR 在提交前新增评分也不会被 LL 的旧读取覆盖", async () => {
         // 先创建一张真实管理卡。
         const setup = fixture();

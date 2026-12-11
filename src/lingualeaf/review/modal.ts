@@ -299,6 +299,10 @@ export class ReviewModal extends Modal {
         stopPronunciation("review");
         this.prepared = undefined; this.revealed = false; this.contentEl.empty();
         this.contentEl.createEl("h3", { text: `编辑 · ${selected.card.text}` });
+        // 单行输入只修改当前卡的词句正文，沿用原卡身份。
+        const expression = this.contentEl.createEl("label", { text: "单词或短语" })
+            .createEl("input", { type: "text", cls: "ll-review-edit-expression", attr: { required: "" } });
+        expression.value = selected.card.text;
         const inputs = [ ["释义", "meaning"], ["原句", "sentence"], ["译文", "translation"], ["笔记", "notes"] ] as const;
         const changes = { ...selected.card };
         for (const [label, key] of inputs) {
@@ -309,15 +313,22 @@ export class ReviewModal extends Modal {
         this.button(this.contentEl, "保存并返回", () => { void (async () => {
             this.busy = true;
             try {
+                changes.text = expression.value.trim();
+                if (!changes.text) throw new Error("单词或短语不能为空");
+                if (/\s/.test(changes.text) !== /\s/.test(selected.card.text.trim())) {
+                    changes.kind = /\s/.test(changes.text) ? "phrase" : "word";
+                }
                 const file = this.plugin.lingualeaf.host.library ? undefined : this.app.vault.getAbstractFileByPath(selected.path);
                 if (!this.plugin.lingualeaf.host.library && !(file instanceof TFile)) throw new Error("来源已删除");
                 const current = (await this.plugin.lingualeaf.host.scan()).find(item => item.card.id === selected.card.id && item.path === selected.path);
                 if (!current || JSON.stringify(current.card) !== JSON.stringify(selected.card)) throw new Error("卡片已被修改，请重新打开");
                 if (!changes.meaning.trim()) throw new Error("释义不能为空");
                 changes.meaning = changes.meaning.replace(/\s*\n\s*/g, " ");
-                if (changes.noteEntries) changes.noteEntries = changes.notes ? [changes.notes] : [];
+                if (changes.noteEntries && changes.notes !== selected.card.notes) changes.noteEntries = changes.notes ? [changes.notes] : [];
                 // 主例句同步到学习资料自身的例句列表，避免编辑后仍显示旧内容。
-                if (changes.sentences?.length) changes.sentences = [{ ...changes.sentences[0], text: changes.sentence, trans: changes.translation }, ...changes.sentences.slice(1)];
+                if (changes.sentences?.length && (changes.sentence !== selected.card.sentence || changes.translation !== selected.card.translation)) {
+                    changes.sentences = [{ ...changes.sentences[0], text: changes.sentence, trans: changes.translation }, ...changes.sentences.slice(1)];
+                }
                 await this.plugin.lingualeaf.host.save(file as TFile | undefined, changes, undefined, selected.revision); if (!this.closed) await this.refresh();
             } catch (error) { this.fail(error); }
         })(); }, "mod-cta");

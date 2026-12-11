@@ -22,6 +22,8 @@ export interface CaptureOperation {
     path: string;
     /** 用户确认过的收词数据 */
     card: LeafCard;
+    /** 旧卡改名时的原词句，用于确认原子写入仍针对同一个版本的题面 */
+    renameFrom?: string;
     /** 恢复时保持原卡组约定 */
     separator: string;
     /** 当时选择的 SR 卡组 */

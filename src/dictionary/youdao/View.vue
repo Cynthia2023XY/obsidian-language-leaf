@@ -23,6 +23,7 @@ import { ref, watch, nextTick } from 'vue'
 
 import Collins from "./YDCollins.vue"
 import { search, YoudaoResultLex } from "./engine"
+import { lookupMeaning } from "./meaning";
 import { useLoading } from "@dict/uses"
 import { playAudio, registerRecording } from "@/utils/helpers"
 
@@ -35,6 +36,7 @@ const props = defineProps<{
 
 const emits = defineEmits<{
     (event: "loading", status: { id: string, loading: boolean, result: boolean }): void
+    (event: "definition", result: { word: string; meaning: string }): void
 }>()
 
 let word = ref("")
@@ -67,6 +69,7 @@ async function onSearch(valid: () => boolean): Promise<boolean> {
     discriminationHTML.value = result.discrimination;
     wordGroupHTML.value = result.wordGroup;
     relWordHTML.value = result.relWord;
+    emits("definition", { word: props.word, meaning: lookupMeaning(result.basic, result.translation) });
 
     await nextTick();
     return true;

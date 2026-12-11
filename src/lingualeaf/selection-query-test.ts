@@ -78,6 +78,13 @@ describe("正文选区查询入口", () => {
         s.select(); s.up(true); document.dispatchEvent(new KeyboardEvent("keyup", { key: "Alt" })); vi.runAllTimers();
         expect(s.query).toHaveBeenCalledTimes(1);
     });
+    it("Option 划选普通引文中的文字也会触发查询", () => {
+        // 普通引文使用原生 blockquote，译文继续走独立的 callout 排除规则。
+        const s = setup("<blockquote><p>It was the opening of a whole new world.</p></blockquote>");
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Alt" }));
+        s.select(); s.up(true);
+        expect(s.query).toHaveBeenCalledTimes(1);
+    });
     it("没有 pointerup 的选区变化在 Option 释放后查询", () => {
         const s = setup(); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Alt" })); s.select();
         document.dispatchEvent(new KeyboardEvent("keyup", { key: "Alt" })); vi.runAllTimers();
@@ -102,7 +109,7 @@ describe("正文选区查询入口", () => {
         document.body.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0, altKey: true })); vi.runAllTimers();
         expect(s.query).not.toHaveBeenCalled();
     });
-    it.each(["<blockquote><p>Translation.</p></blockquote>", "<p>First.</p><p>Second.</p>", "<p>Text <code>code</code></p>"])("无效选区不显示按钮也不查询：%s", markup => {
+    it.each(['<div class="callout" data-callout="translation"><p>Translation.</p></div>', "<p>First.</p><p>Second.</p>", "<p>Text <code>code</code></p>"])("无效选区不显示按钮也不查询：%s", markup => {
         const s = setup(markup);
         const range = document.createRange(); range.selectNodeContents(s.content);
         document.getSelection()!.removeAllRanges(); document.getSelection()!.addRange(range);

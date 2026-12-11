@@ -96,6 +96,11 @@ export class SettingTab extends PluginSettingTab {
         this.cleanupSpeech = () => { unsubscribe(); if (typeof speechSynthesis !== "undefined") speechSynthesis.removeEventListener("voiceschanged", refreshVoices); };
         new Setting(container).setName("补充段落翻译").setDesc("优先使用文章已有译文；没有译文时，允许将原段落发送到有道查询翻译。").addToggle(control => control.setValue(draft.use_machine_trans).onChange(value => { this.updateSettings(settings => { settings.use_machine_trans = value; }); }));
         new Setting(container).setName("查词词典").setHeading();
+        new Setting(container).setName("自动填充含义")
+            .setDesc("查询英语单词或短语时，优先填入有道词典的第一组简明释义，缺少释义时使用已返回的机器译文。仅填空白含义，可在保存前编辑。")
+            .addToggle(control => control.setValue(draft.autoFillMeaning).onChange(value => {
+                this.updateSettings(settings => { settings.autoFillMeaning = value; });
+            }));
         for (const id of Object.keys(draft.dictionaries)) {
             // 沿用现有词典组件，仅控制是否启用。
             const dictionary = dicts[id as keyof typeof dicts];

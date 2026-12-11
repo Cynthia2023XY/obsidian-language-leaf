@@ -16,6 +16,8 @@ export interface LeafPluginSettings {
     review_prons: "0" | "1";
     /** 没有已有译文时允许查询段落翻译 */
     use_machine_trans: boolean;
+    /** 将有道查词结果的简明释义填入空白学习表单 */
+    autoFillMeaning: boolean;
     /** 词典开关与固定的展示顺序 */
     dictionaries: Record<string, { enable: boolean; priority: number }>;
 }
@@ -43,5 +45,6 @@ export function readSettings(value: unknown): LeafPluginSettings {
         dataFolder: "LinguaLeafData" },
         speech: { enabled: data.speech?.enabled !== false, voice: typeof data.speech?.voice === "string" ? data.speech.voice : "" },
         auto_pron: data.auto_pron !== false, review_auto_pron: data.review_auto_pron !== false,
-        review_prons: data.review_prons === "1" ? "1" : "0", use_machine_trans: data.use_machine_trans !== false, dictionaries };
+        review_prons: data.review_prons === "1" ? "1" : "0", use_machine_trans: data.use_machine_trans !== false,
+        autoFillMeaning: data.autoFillMeaning === true, dictionaries };
 }

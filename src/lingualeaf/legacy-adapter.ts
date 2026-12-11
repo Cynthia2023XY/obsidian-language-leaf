@@ -95,15 +95,25 @@ export class LegacyLearningAdapter {
             // 词条身份按语言和规范化文本匹配，法语重音不会被丢弃。
             const shared = Array.from(this.index.values()).flat().find(item => expressionKey(item.card.language, item.card.text) === expressionKey(card.language, card.text));
             if (shared) card.expressionId = shared.card.expressionId;
-            // 在记录恢复意图前确定真正落盘的卡片身份，避免同词合并后重放旧 ID。
-            const previous = (this.index.get(file.path) || []).find(item => item.card.id === card.id || expressionKey(item.card.language, item.card.text) === expressionKey(card.language, card.text));
+            // 同篇改名优先按原卡身份定位，普通重复收录仍沿用同词卡。
+            const articleCards = this.index.get(file.path) || [];
+            // 编辑已有卡时保留卡片 ID，防止同词卡在原文中排得更靠前而被覆盖。
+            const original = articleCards.find(item => item.card.id === card.id);
+            // 原词句供原子写入复核，避免确认后发生同名冲突或原卡已经被删除。
+            const renameFrom = original && original.card.text !== card.text ? original.card.text : undefined;
+            if (renameFrom !== undefined) {
+                upsertCard(await this.plugin.app.vault.read(file), card, this.settings.separator, this.settings.deck, renameFrom);
+            }
+            // 在记录恢复意图前确定真正落盘的卡片身份，避免同词收录重放旧 ID。
+            const previous = original || articleCards.find(item => expressionKey(item.card.language, item.card.text) === expressionKey(card.language, card.text));
             if (previous) card = { ...card, id: previous.card.id, expressionId: previous.card.expressionId, owner: previous.card.owner };
             // 老卡第一次再次收录时，保留原来至少收录过一次的事实。
             const history = captureId ? await this.store.operations() : [];
             // 操作日志保留基数，删除来源后次数也不会退回。
             const legacyCapture = !!captureId && !!previous && !history.some(item => item.captureId && item.card.id === previous.card.id);
             // 持久化每次确认的意图，用于崩溃后重试；重复请求由计数层去重。
-            const operation: CaptureOperation = { id: newId(), ...(captureId ? { captureId, legacyCapture } : {}), path: file.path, card, separator: this.settings.separator, deck: this.settings.deck, done: false };
+            const operation: CaptureOperation = { id: newId(), ...(captureId ? { captureId, legacyCapture } : {}),
+                ...(renameFrom !== undefined ? { renameFrom } : {}), path: file.path, card, separator: this.settings.separator, deck: this.settings.deck, done: false };
             await this.store.capture(operation);
             await this.apply(operation, false);
             await this.scan();
@@ -127,22 +137,32 @@ export class LegacyLearningAdapter {
         for (let attempt = 0; attempt < 3; attempt++) {
             // 最新原文是唯一更新基线。
             const source = await this.plugin.app.vault.read(file);
-            if (recovering && parseCards(source, operation.separator).some(item => item.card.id === operation.card.id)) {
-                await this.store.capture({ ...operation, done: true });
-                return;
+            if (recovering) {
+                // 已有卡片以原文为准。未提交的改名到此结束，已写入的改名补齐词条快照。
+                const current = parseCards(source, operation.separator).find(item => item.card.id === operation.card.id);
+                if (current || operation.renameFrom !== undefined) {
+                    if (operation.renameFrom !== undefined && current?.card.text === operation.card.text) {
+                        await this.writeExpressionSnapshot(file.path, current.card);
+                    }
+                    await this.store.capture({ ...operation, done: true });
+                    return;
+                }
             }
-            // 全局词条快照在原文写入前持久化，原文失败时由操作日志继续恢复。
-            await this.port.write(`${this.store.root}/expressions/${operation.card.expressionId}.json`, JSON.stringify({ schema: 1, card: operation.card, sourcePath: file.path }));
-            // 只增改目标闪卡。
-            const output = upsertCard(source, operation.card, operation.separator, operation.deck);
+            // 新收录先保存词条快照，改名则等原子写入成功后再更新快照。
+            if (operation.renameFrom === undefined) await this.writeExpressionSnapshot(file.path, operation.card);
             // 使用可用宿主原子变换接口；旧版本仅乐观重读，冲突时重试。
             const vault = this.plugin.app.vault as Vault & { process?: (file: TFile, fn: (data: string) => string) => Promise<string> };
-            if (vault.process) await vault.process(file, current => upsertCard(current, operation.card, operation.separator, operation.deck));
+            if (vault.process) await vault.process(file, current => upsertCard(current, operation.card, operation.separator, operation.deck, operation.renameFrom));
             else throw new Error("当前宿主缺少原子文件更新能力，请升级 Obsidian 后重试");
+            if (operation.renameFrom !== undefined) await this.writeExpressionSnapshot(file.path, operation.card);
             await this.store.capture({ ...operation, done: true });
             return;
         }
         throw new Error("原文正在被其他操作修改，请稍后重试；收词意图已保留");
+    }
+    /** 保存词条快照，使来源丢失时仍能查阅最后确认的内容 */
+    private async writeExpressionSnapshot(sourcePath: string, card: LeafCard): Promise<void> {
+        await this.port.write(`${this.store.root}/expressions/${card.expressionId}.json`, JSON.stringify({ schema: 1, card, sourcePath }));
     }
     /** 兼容旧模式删除，原文修改前保留备份 */
     async removeCard(file: TFile | undefined, cardId: string): Promise<void> {

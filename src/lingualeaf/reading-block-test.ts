@@ -62,6 +62,29 @@ describe("阅读结构适配", () => {
         const blocks = sourceBlocks('1. First leaf.\n2. Second leaf.\n\n> [!translation]-\n> 整份列表译文。\n\nA leaf.\n\n![image](image.png)\n\n> [!translation]-\n> 不应配对。');
         expect(blocks.every(block => !block.translation)).toBe(true);
     });
+    it("多行普通引文只关联紧随的译文，其他块不会把译文交给前一段引文", () => {
+        // 第二个引文和译文之间夹有代码块，不能沿用前一段的配对规则。
+        const source = [
+            "> The first line",
+            "> continues here.",
+            "",
+            "> [!translation]-",
+            "> 同一段引文。",
+            "",
+            "> The second quote.",
+            "",
+            "```text",
+            "> Example in code.",
+            "```",
+            "",
+            "> [!translation]-",
+            "> 不能匹配到第二段引文。",
+        ].join("\r\n");
+        expect(sourceBlocks(source)).toMatchObject([
+            { kind: "quote", from: 0, to: 1, text: "The first line\ncontinues here.", translation: "同一段引文。" },
+            { kind: "quote", text: "The second quote.", translation: "" },
+        ]);
+    });
     it("重复标题或不一致的渲染快照拒绝精确定位", () => {
         // 没有范围线索时不能静默选第一个同名标题。
         const { selected } = select('<h2>leaf</h2>', 'h2');

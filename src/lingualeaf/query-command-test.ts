@@ -22,12 +22,13 @@ describe("查询命令可发现性", () => {
         const command = commands.find(command => command.id === "leaf-query-selection");
         expect(command.name).toBe("查询选中的词句");
         expect(command.checkCallback).toBeUndefined(); expect(command.callback).toBeTypeOf("function");
-        command.callback(); await Promise.resolve(); await Promise.resolve(); expect(query).toHaveBeenCalledTimes(1);
+        command.callback(); await Promise.resolve(); await Promise.resolve();
+        expect(query).toHaveBeenCalledExactlyOnceWith(undefined, true);
     });
 });
 
 describe("关闭学习模式时的右键查词", () => {
-    function fixture(mode: "source" | "preview") {
+    function fixture(mode: "source" | "preview", source = "A leaf fell.") {
         const file = { path: "Article.md", basename: "Article" };
         const contentEl = document.createElement("div");
         contentEl.innerHTML = '<div class="markdown-preview-view"><p>A leaf fell.</p></div>';
@@ -44,7 +45,7 @@ describe("关闭学习模式时的右键查词", () => {
         const workspaceEvents = vi.fn();
         const plugin = { settings: readSettings({ auto_pron: false, learning: { shortSentenceThreshold: 0 } }), addCommand: vi.fn(), registerEvent: vi.fn(),
             registerDomEvent: docEvents, activateView: vi.fn().mockResolvedValue(undefined),
-            app: { vault: { on: vi.fn(), read: async () => "A leaf fell." },
+            app: { vault: { on: vi.fn(), read: async () => source },
                 workspace: { on: workspaceEvents, onLayoutReady: vi.fn(), getLeavesOfType: () => [{ view }], getActiveViewOfType: () => view } } };
         const runtime = new LinguaLeafRuntime(plugin as any);
         vi.spyOn(runtime.host, "language").mockReturnValue("en");
@@ -122,11 +123,77 @@ describe("关闭学习模式时的右键查词", () => {
             getCursor: (side: string) => side,
             posToOffset: (side: string) => side === "from" ? offset : offset + 4,
         };
-        setup.runLookupCommand();
-        await vi.waitFor(() => expect(setup.runtime.capture?.context).toMatchObject({
-            location: "confirmed", sentence: "He saw a leaf.",
-        }));
-        expect(setup.runtime.host.sessions.has(setup.view)).toBe(false);
+        // 从真正派发给新词面板的事件确认命令请求聚焦当前表单。
+        const captureReady = vi.fn();
+        window.addEventListener("obsidian-langr-search", captureReady);
+        try {
+            setup.runLookupCommand();
+            await vi.waitFor(() => expect(captureReady).toHaveBeenCalledWith(expect.objectContaining({
+                detail: expect.objectContaining({ focusMeaning: true, leafCapture: setup.runtime.capture }),
+            })));
+            expect(setup.runtime.capture?.context).toMatchObject({ location: "confirmed", sentence: "He saw a leaf." });
+            expect(setup.runtime.host.sessions.has(setup.view)).toBe(false);
+        } finally {
+            window.removeEventListener("obsidian-langr-search", captureReady);
+        }
+    });
+
+    it.each(["source", "preview"] as const)("从 %s 查词时收录普通引文和紧随的译文，并拒绝选中译文", async mode => {
+        // 模拟双语剪藏里的斜体英文引用和独立译文块。
+        const sentence = "For an intern, it was the opening of a whole new world.";
+        // 译文应完整带入例句。
+        const translation = "对于一个实习医生来说，这仿佛打开了一个全新的世界。";
+        // Markdown 含一段同样出现该词的正文，验证引用类型能选择正确语境。
+        const source = `Another opening.\n\n> *${sentence}*\n\n> [!translation]-\n> ${translation}`;
+        // 分别使用编辑命令和真实阅读选区进入同一个查词流程。
+        const setup = fixture(mode, source);
+        // 精确选择引文里的词。
+        const selected = "opening";
+        // 阅读选区只允许在当前笔记的渲染容器内。
+        setup.contentEl.innerHTML = `<div class="markdown-preview-view"><p>Another opening.</p><blockquote><p><em>${sentence}</em></p></blockquote><div class="callout" data-callout="translation"><p>${translation}</p></div></div>`;
+        document.body.append(setup.contentEl);
+        try {
+            if (mode === "source") {
+                // 编辑器使用 Markdown 原始偏移，与显示布局无关。
+                const editor = {
+                    getSelection: () => selected,
+                    getValue: () => source,
+                    getCursor: (side: string) => side,
+                    posToOffset: (side: string) => source.lastIndexOf(selected) + (side === "to" ? selected.length : 0),
+                };
+                setup.view.editor = editor;
+                setup.runLookupCommand();
+            } else {
+                // 从斜体文字节点真实划选，与 Obsidian 渲染结构一致。
+                const node = setup.contentEl.querySelector("blockquote em")!.firstChild!;
+                // DOM 偏移按渲染后的文字计算。
+                const start = sentence.indexOf(selected);
+                document.getSelection()!.setBaseAndExtent(node, start, node, start + selected.length);
+                await setup.runtime.queryActive(setup.view);
+            }
+            await vi.waitFor(() => expect(setup.runtime.capture?.context).toMatchObject({ location: "confirmed", sentence, translation }));
+            expect(setup.runtime.capture?.model.sentences[0]).toMatchObject({ text: sentence, trans: translation });
+
+            if (mode === "source") {
+                // 选中译文正文时既不提供右键查词，也不创建快照。
+                const from = source.indexOf(translation);
+                setup.view.editor = { ...setup.view.editor, getSelection: () => translation,
+                    posToOffset: (side: string) => from + (side === "to" ? translation.length : 0) };
+                // Obsidian 编辑器的右键菜单入口。
+                const handle = setup.workspaceEvents.mock.calls.find(([event]) => event === "editor-menu")![1];
+                handle(setup.menu, setup.view.editor, setup.view);
+                expect(setup.items).toHaveLength(0);
+            } else {
+                // 在阅读视图的 callout 中选择同一段译文。
+                const node = setup.contentEl.querySelector(".callout p")!.firstChild!;
+                document.getSelection()!.setBaseAndExtent(node, 0, node, translation.length);
+            }
+            await expect(setup.runtime.queryActive(setup.view)).rejects.toThrow();
+            expect(setup.runtime.capture?.model.expression).toBe(selected);
+        } finally {
+            document.getSelection()!.removeAllRanges();
+            setup.contentEl.remove();
+        }
     });
 
     it.each(["右键菜单", "命令面板"])("普通阅读视图可通过%s查询正文选区", async entry => {
@@ -203,7 +270,7 @@ describe("重复收录例句传入学习面板", () => {
         const { runtime, file } = setup(old);
         await runtime.openCapture(file, "leaf", context, () => true, old);
         expect(runtime.capture!.model.sentences[0].text).toBe(context.sentence);
-        await runtime.openCapture(file, "leaf", context, () => true, previous, undefined, false, true);
+        await runtime.openCapture(file, "leaf", context, () => true, previous, undefined, { showSearch: false, isEdit: true });
         expect(runtime.capture!.model.sentences.map(entry => entry.text)).toEqual([previous.sentence]);
         expect(runtime.capture!.isEdit).toBe(true);
     });
@@ -211,7 +278,7 @@ describe("重复收录例句传入学习面板", () => {
         const old = { ...previous, text, kind: text.includes(" ") ? "phrase" as const : "word" as const };
         const { runtime, file } = setup(old);
         const save = vi.spyOn(runtime.host, "save").mockResolvedValue(undefined);
-        await runtime.openCapture(file, "", { sentence: "", translation: "", outline: "", anchor: "" }, () => true, undefined, undefined, false);
+        await runtime.openCapture(file, "", { sentence: "", translation: "", outline: "", anchor: "" }, () => true, undefined, undefined, { showSearch: false });
         const request = runtime.capture!;
         const entered = { ...request.model, expression: text, meaning: old.meaning, t: old.kind === "phrase" ? "PHRASE" : "WORD",
             sentences: [{ text: context.sentence, trans: context.translation, origin: "Article" }] };
@@ -239,7 +306,7 @@ describe("重复收录例句传入学习面板", () => {
     it("编辑旧卡时可以显式移除例句", async () => {
         const { runtime, file } = setup();
         const save = vi.spyOn(runtime.host, "save").mockResolvedValue(undefined);
-        await runtime.openCapture(file, previous.text, context, () => true, previous, undefined, false, true);
+        await runtime.openCapture(file, previous.text, context, () => true, previous, undefined, { showSearch: false, isEdit: true });
         const request = runtime.capture!;
         await runtime.saveCapture(request, { ...request.model, sentences: [] }, "");
         expect(save).toHaveBeenCalledWith(file, expect.objectContaining({ id: previous.id, sentences: [] }), undefined, undefined);

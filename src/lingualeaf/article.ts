@@ -283,11 +283,19 @@ export function parseCards(source: string, separator: string): LocatedCard[] {
     return cards;
 }
 /** 保持 CRLF 风格，只局部增改同一文章中的同一词条卡片 */
-export function upsertCard(source: string, card: LeafCard, separator: string, deckTag: string): string {
+export function upsertCard(source: string, card: LeafCard, separator: string, deckTag: string, renameFrom?: string): string {
     // 在写前校验整份文件，损坏卡片不能被忽略。
     const cards = parseCards(source, separator);
-    // 同文同词重复添加合并，不覆盖其他文章的卡片进度。
-    const previous = cards.find(item => item.card.id === card.id || expressionKey(item.card.language, item.card.text) === expressionKey(card.language, card.text));
+    // 按卡片身份编辑，按词条查重，避免改名命中另一张卡。
+    const original = cards.find(item => item.card.id === card.id);
+    // 同文同语言的词条按规范化空白和大小写判重。
+    const key = expressionKey(card.language, card.text);
+    // 收录仍可复用同词卡，已有卡改名则拒绝占用其他卡的词条。
+    const matching = cards.find(item => item.card.id !== card.id && expressionKey(item.card.language, item.card.text) === key);
+    if (renameFrom !== undefined && original?.card.text !== renameFrom) throw new Error("原卡词句已修改或删除，请重新打开");
+    if (original && matching && original.card.text !== card.text) throw new Error("本篇笔记已有同名卡片，请换一个词句");
+    // 收录同一个词条时继续复用原卡及其排期。
+    const previous = original || matching;
     // 保留旧的卡片和词条身份，更新用户本次确认的内容。
     const next = previous ? { ...card, id: previous.card.id, expressionId: previous.card.expressionId, owner: previous.card.owner } : card;
     // 局部修改保持文件换行习惯。

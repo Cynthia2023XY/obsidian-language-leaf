@@ -14,7 +14,7 @@ import { cardToForm, formToCard, mergeCapturedSentences, withCaptureContext } fr
 import { resetShiftSelection, extendShiftSelection } from "./selection";
 import type { TextCaret } from "./selection";
 import { watchReadingMode } from "./reading-mode";
-import { locateEditorContext, locateReadingContext } from "./source-locator";
+import { editorSelectionTouchesTranslation, locateEditorContext, locateReadingContext } from "./source-locator";
 import type { EditorSelection } from "./source-locator";
 import type { ReadingBlock } from "./reading-block";
 import { installSelectionQuery, readingSelection } from "./selection-query";
@@ -74,7 +74,7 @@ export class LinguaLeafRuntime {
     /** 注册命令及严格绑定会话的事件 */
     load(): void {
         this.command("leaf-toggle-reading", "切换当前文档为学习模式", () => this.toggle());
-        this.command("leaf-query-selection", "查询选中的词句", () => this.queryActive());
+        this.command("leaf-query-selection", "查询选中的词句", () => this.queryActive(undefined, true));
         this.command("leaf-library", "打开单词列表", () => this.plugin.activateView(DATA_PANEL_VIEW, "tab"));
         this.command("leaf-search-panel", "打开查词面板", () => this.plugin.activateView(SEARCH_PANEL_VIEW, "left"));
         this.command("leaf-learn-panel", "打开新词面板", () => this.openNewWordPanel());
@@ -85,7 +85,7 @@ export class LinguaLeafRuntime {
         this.plugin.registerEvent(this.plugin.app.workspace.on("editor-menu", (menu, editor, view) => {
             if (!(view instanceof MarkdownView) || view.getMode() !== "source") return;
             const selected = editorLookup(editor);
-            if (selected) this.addLookupItem(menu, view, selected.text, { editor: selected.selection });
+            if (selected && !editorSelectionTouchesTranslation(selected.selection)) this.addLookupItem(menu, view, selected.text, { editor: selected.selection });
         }));
         const previewDocuments = new WeakSet<Document>();
         const watchPreviewMenu = (doc: Document) => {
@@ -210,21 +210,22 @@ export class LinguaLeafRuntime {
         new Notice(this.host.settings.autoQuerySelection ? "Language Leaf 学习模式已开启：划选词句后自动查词；切换到编辑视图或关闭文档时退出" : `Language Leaf 学习模式已开启：按住 ${this.host.settings.modifier.replace("Key", "")} 划词，或选中文字后点“查词”；切换到编辑视图或关闭文档时退出`);
     }
     /** 在编辑或阅读视图查询当前选区，学习会话可使用自己冻结的选区。 */
-    async queryActive(view = this.active()): Promise<void> {
+    async queryActive(view = this.active(), focusMeaning = false): Promise<void> {
         this.host.prune();
         if (view.getMode() === "source") {
             const selected = editorLookup(view.editor);
             if (!selected) throw new Error("请先选择 1—500 个字符的词句");
-            await this.query(view, selected.text, { editor: selected.selection });
+            if (editorSelectionTouchesTranslation(selected.selection)) throw new Error("请在原文中选择词句，译文块不支持查词");
+            await this.query(view, selected.text, { editor: selected.selection }, focusMeaning);
             return;
         }
         const session = this.host.sessions.get(view);
         const selected = session?.selection ? session.selection() : readingSelection(view.contentEl);
-        if (!selected) throw new Error("请在同一个段落、标题或列表文本块内选择 1—500 个字符，跨块、代码、翻译和嵌入内容暂不支持");
-        await this.query(view, selected.text, { block: selected.block });
+        if (!selected) throw new Error("请在同一个段落、标题、列表项或普通引文段落内选择 1—500 个字符，跨块、代码、翻译和嵌入内容暂不支持");
+        await this.query(view, selected.text, { block: selected.block }, focusMeaning);
     }
     /** 把来源和上下文冻结到表单，并检查查询结束时会话仍有效 */
-    private async query(view: MarkdownView, selected: string, origin: { block: ReadingBlock } | { editor: EditorSelection }): Promise<void> {
+    private async query(view: MarkdownView, selected: string, origin: { block: ReadingBlock } | { editor: EditorSelection }, focusMeaning = false): Promise<void> {
         this.host.prune();
         // 查询不允许后台叶子接收其他窗口的选区。
         const session = this.host.sessions.get(view);
@@ -263,10 +264,11 @@ export class LinguaLeafRuntime {
         const matches = (await this.host.scan()).filter(item => expressionKey(item.card.language, item.card.text) === expressionKey(this.host.language(file), selected));
         // 同文编辑复用卡片身份，跨文只复用共享词条的管理字段。
         const existing = matches.find(item => this.matchesArticle(item, file));
-        if (valid()) await this.openCapture(file, selected.trim(), context, valid, existing?.card, matches[0]?.card);
+        if (valid()) await this.openCapture(file, selected.trim(), context, valid, existing?.card, matches[0]?.card, { focusMeaning });
     }
     /** 使用原查词和新词 Vue 面板呈现查询，不创建独立收录弹窗 */
-    async openCapture(file: TFile, selected: string, context: ArticleContext, valid: () => boolean, existing?: LeafCard, seed?: LeafCard, showSearch = true, isEdit = false): Promise<void> {
+    async openCapture(file: TFile, selected: string, context: ArticleContext, valid: () => boolean, existing?: LeafCard, seed?: LeafCard,
+        { showSearch = true, isEdit = false, focusMeaning = false } = {}): Promise<void> {
         // 在激活面板前冻结来源，右侧表单始终保存到该文件。
         const card: LeafCard = existing ? (isEdit ? existing : withCaptureContext(existing, context, file.basename)) : { id: newId(), expressionId: seed?.expressionId || newId(),
             text: selected, language: this.host.language(file), meaning: seed?.meaning || "", kind: /\s/.test(selected) ? "phrase" : "word",
@@ -280,7 +282,7 @@ export class LinguaLeafRuntime {
         await this.plugin.activateView(LEARN_PANEL_VIEW, "right");
         if (this.capture !== request || !valid()) return;
         // 等待原组件挂载后沿用相同查询事件、词典配置和历史机制。
-        window.dispatchEvent(new CustomEvent("obsidian-langr-search", { detail: { selection: selected, leafCapture: request } }));
+        window.dispatchEvent(new CustomEvent("obsidian-langr-search", { detail: { selection: selected, leafCapture: request, focusMeaning } }));
         if (selected.trim() && card.language.startsWith("en") && this.plugin.settings.auto_pron) {
             // 沿用原插件的口音设置和播放方法。
             const { pronounce } = await import("../utils/helpers");
@@ -300,7 +302,7 @@ export class LinguaLeafRuntime {
         const file = this.plugin.app.vault.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) throw new Error("来源文章已删除");
         await this.openCapture(file, card.text, { sentence: card.sentence, translation: card.translation, outline: card.outline, anchor: card.anchor },
-            () => this.alive && this.plugin.app.vault.getAbstractFileByPath(file.path) === file, card, undefined, true, true);
+            () => this.alive && this.plugin.app.vault.getAbstractFileByPath(file.path) === file, card, undefined, { isEdit: true });
     }
     /** 手工收词仍须绑定一篇文章，所有内容最终保存为随文 SR 闪卡 */
     async openNewWordPanel(): Promise<void> {
@@ -318,7 +320,7 @@ export class LinguaLeafRuntime {
         // 大纲来自指定文章，不能因打开右侧栏改变来源。
         const outline = this.host.outline(await this.plugin.app.vault.read(file));
         await this.openCapture(file, "", { sentence: "", translation: "", anchor: "", outline },
-            () => this.alive && this.plugin.app.vault.getAbstractFileByPath(file.path) === file, undefined, undefined, false);
+            () => this.alive && this.plugin.app.vault.getAbstractFileByPath(file.path) === file, undefined, undefined, { showSearch: false });
     }
     /** 无文章来源也可以新建或编辑独立学习资料 */
     private async openDetached(existing?: LeafCard, revision?: number): Promise<void> {

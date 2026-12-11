@@ -171,11 +171,20 @@ describe("独立学习资料复习", () => {
             setup.cards[0].card = card;
         });
         setup.modal.open(); await settle(); button(setup.modal, "编辑").click();
-        // 修改释义后仍能完成独立保存。
+        // 输入框预填原词，空白词句不会触发保存。
+        const expression = setup.modal.contentEl.querySelector<HTMLInputElement>("input[type=text]")!;
+        expect(expression.closest("label")?.textContent).toBe("单词或短语");
+        expect(expression.value).toBe("on the threshold");
+        expression.value = "   ";
+        button(setup.modal, "保存并返回").click(); await settle();
+        expect(setup.plugin.lingualeaf.host.save).not.toHaveBeenCalled();
+        expression.value = "  threshold  ";
+        // 释义仍能和词句一同编辑。
         const input = setup.modal.contentEl.querySelector("textarea")!;
         input.value = "独立资料释义"; input.dispatchEvent(new Event("input"));
         button(setup.modal, "保存并返回").click(); await settle();
-        expect(setup.cards[0].card.meaning).toBe("独立资料释义");
+        expect(setup.cards[0].card).toMatchObject({ id: "card-test", text: "threshold", kind: "word", meaning: "独立资料释义" });
+        expect(setup.modal.contentEl.querySelector(".ll-review-expression")?.textContent).toBe("threshold");
         expect(setup.plugin.lingualeaf.host.save).toHaveBeenCalledOnce();
         setup.modal.close();
     });

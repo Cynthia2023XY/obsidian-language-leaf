@@ -25,6 +25,7 @@
 .ll-review-grades button { height: 62px; display: flex; flex-direction: column; gap: 6px; padding: 8px 4px; }
 .ll-review-grades small { opacity: .72; font-size: 12px; }
 .ll-review-modal textarea { display: block; width: 100%; min-height: 64px; margin: 8px 0 14px; }
+.ll-review-modal .ll-review-edit-expression { display: block; width: 100%; margin: 8px 0 14px; }
 .ll-review-error { color: var(--text-error); }
 @media (max-width: 520px) { .ll-review-modal .ll-review-header { font-size: 20px; gap: 4px 12px; } .ll-review-body { padding: 24px 0 16px; } .ll-review-grades { gap: 5px; } .ll-review-grades button { font-size: 13px; } }
 

@@ -28,12 +28,23 @@ export function visibleMarkdown(value: string): string {
     const protectedText = value.replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~])/g, (_all, char: string) => { escaped.push(char); return `\uE000${escaped.length - 1}\uE001`; });
     return plainText(protectedText).replace(/\uE000(\d+)\uE001/g, (_all, index: string) => escaped[Number(index)]);
 }
-/** 保守识别段落、标题、列表和完整 translation callout；未知结构形成配对屏障 */
+/** 引用行的缩进和文字，供引文和 callout 断行使用 */
+const quoteLine = /^( *)>[ \t]?(.*)$/;
+/** 标记 callout 类型和所属引用层级 */
+const calloutHeader = /^( *)>[ \t]*\[!([\w-]+)\][^\r\n]*$/i;
+/** 找到同层引用组的最后一行，遇到物理空行或不同缩进时结束 */
+function quoteEnd(lines: string[], start: number, indent: number): number {
+    // 跟踪已读取的最后一行，保留原文件行号。
+    let end = start;
+    while (lines[end + 1]?.match(quoteLine)?.[1].length === indent) end++;
+    return end;
+}
+/** 保守识别段落、标题、列表、普通引文和完整译文块 */
 export function sourceBlocks(source: string): SourceBlock[] {
     // 屏蔽代码和学习卡片，同时保留原始行号。
     const lines = articleBody(source).split(/\r?\n/);
     // 被屏蔽代码仍构成结构屏障，不能跨代码关联到后面的译文。
-    for (const fence of fencedBlocks(source)) lines[source.slice(0, fence.from).split(/\r?\n/).length - 1] = "> ll-context-boundary";
+    for (const fence of fencedBlocks(source)) lines[source.slice(0, fence.from).split(/\r?\n/).length - 1] = "<!-- ll-context-boundary -->";
     // 已识别且可定位的来源块。
     const blocks: SourceBlock[] = [];
     // 当前列表层级栈，存储正文列而非猜测固定四空格。
@@ -48,16 +59,26 @@ export function sourceBlocks(source: string): SourceBlock[] {
         if (!line.trim()) { current = undefined; continue; }
         // 当前物理缩进用于判断译文是否仍位于列表项内。
         const indent = line.match(/^ */)![0].length;
-        // 完整 callout 包括空引用行和多个中文段落。
-        if (/^\s*>\s*\[!translation\][+-]?[^\n]*$/i.test(line)) {
-            // 连续引用行组成同一份译文。
-            const translated: string[] = [];
+        // Callout 始终排除在可查词正文之外，译文只作为邻接原文的上下文。
+        const callout = line.match(calloutHeader);
+        if (callout) {
+            // 连续引用行组成同一个 callout，包括以引用标记保留的空行。
+            const end = quoteEnd(lines, index, indent);
             // 只有同层级邻接，或者缩进在列表项内才允许配对。
             const target = adjacent && (adjacent.kind === "list" ? indent > adjacent.indent : indent === adjacent.indent) ? adjacent : undefined;
-            while (index + 1 < lines.length && (new RegExp(`^ {${indent}}>`, "u")).test(lines[index + 1])) translated.push(lines[++index].replace(/^\s*>\s?/, ""));
-            if (target) target.translation = translated.map(stripInlineLinks).join("\n").trim();
+            if (callout[2].toLowerCase() === "translation" && target) {
+                target.translation = lines.slice(index + 1, end + 1).map(line => stripInlineLinks(line.match(quoteLine)![2])).join("\n").trim();
+            }
+            index = end;
             current = undefined; adjacent = undefined; continue;
         }
+        // 普通引文使用独立类型，内嵌列表、代码、标题和嵌套引文形成配对屏障。
+        const quote = line.match(quoteLine);
+        if (quote && /^\s*(?:>|`{3,}|~{3,}|[-+*]\s|\d+[.)]\s|#{1,6}\s|!\[|<|\||[-*_]{3,}\s*$)/.test(quote[2])) {
+            index = quoteEnd(lines, index, indent);
+            current = undefined; adjacent = undefined; continue;
+        }
+        if (quote && !quote[2].trim()) { current = undefined; continue; }
         // 标题、列表标记由结构识别去除，正文里的数字和反斜杠保留。
         const heading = line.match(/^ {0,3}#{1,6}\s+(.+?)(?:\s+#+)?\s*$/);
         // 捕获任务列表并去掉复选框装饰。
@@ -68,14 +89,14 @@ export function sourceBlocks(source: string): SourceBlock[] {
         } else if (lists.length && indent < lists[lists.length - 1].body) {
             while (lists.length && indent < lists[lists.length - 1].body) lists.pop();
         }
-        // 代码、图片、引用、HTML、表格和分隔线均阻断自动译文配对。
-        if (/^\s*(?:>|!\[|<|\||[-*_]{3,}\s*$)/.test(line)) { current = undefined; adjacent = undefined; continue; }
+        // 代码、图片、HTML、表格和分隔线均阻断自动译文配对。
+        if (/^\s*(?:!\[|<|\||[-*_]{3,}\s*$)/.test(line)) { current = undefined; adjacent = undefined; continue; }
         // 列表内空行后的新段落仍只属于最近的当前层级。
-        const kind: ReadingBlockKind = heading ? "heading" : list || lists.length ? "list" : "paragraph";
+        const kind: ReadingBlockKind = quote ? "quote" : heading ? "heading" : list || lists.length ? "list" : "paragraph";
         // 每行展示文字只清理已识别的结构标记。
-        const text = visibleMarkdown(heading?.[1] ?? list?.[2] ?? line.trim());
-        if (current && !heading && !list && current.kind === kind) { current.text += "\n" + text; current.to = index; }
-        else { current = { kind, text, from: index, to: index, indent: list ? indent : kind === "list" ? lists[lists.length - 1].indent : indent, translation: "" }; blocks.push(current); }
+        const text = visibleMarkdown(quote?.[2] ?? heading?.[1] ?? list?.[2] ?? line.trim());
+        if (current && !heading && !list && current.kind === kind && (kind !== "quote" || current.indent === indent)) { current.text += "\n" + text; current.to = index; }
+        else { current = { kind, text, from: index, to: index, indent: kind === "list" && !list ? lists[lists.length - 1].indent : indent, translation: "" }; blocks.push(current); }
         adjacent = current;
         if (heading) current = undefined;
     }
@@ -86,6 +107,26 @@ export interface EditorSelection {
     source: string;
     from: number;
     to: number;
+}
+
+/** 判断编辑器选区是否触及译文引用行，禁止将译文降级成可收录快照 */
+export function editorSelectionTouchesTranslation({ source, from, to }: EditorSelection): boolean {
+    // 按编辑器的物理行号判断，保留未保存内容和换行位置。
+    const first = source.slice(0, from).split("\n").length - 1;
+    // 终点落在下一行行首时不算选中该行。
+    const last = source.slice(0, Math.max(from, to - 1)).split("\n").length - 1;
+    // CRLF 和 LF 产生同一组行号。
+    const lines = source.split(/\r?\n/);
+    for (let index = 0; index <= last; index++) {
+        // 译文开头可能位于选区之前。
+        const header = lines[index]?.match(calloutHeader);
+        if (!header) continue;
+        // 只检查这一组引用行，普通引文和其他 callout 保持原有查词行为。
+        const end = quoteEnd(lines, index, header[1].length);
+        if (header[2].toLowerCase() === "translation" && end >= first) return true;
+        index = end;
+    }
+    return false;
 }
 
 /** 按编辑器行号绑定正文块，跨块或无法确认时由调用方保留选中文字。 */
@@ -125,7 +166,7 @@ export function locateReadingContext(source: string, selected: string, block: Re
     // 类型、范围、完整块文字必须全部相符。
     const candidates = sourceBlocks(source).filter(item => item.kind === block.kind && matchText(item.text) === matchText(block.text) && (!section || item.from >= section.lineStart && item.to <= section.lineEnd));
     if (candidates.length !== 1 || !matchText(block.text.slice(block.start, block.end)).includes(matchText(selected))) throw new Error("来源位置未确认，当前使用可见文本快照，可手工编辑语境");
-    // 标题和列表绝不自动扩展到相邻正文。
+    // 标题、列表和引文保持当前块，只有普通正文允许扩展。
     const current = candidates[0];
     if (block.kind !== "paragraph") return { sentence: current.text, translation: current.translation, outline, anchor: current.text };
     try {

@@ -12,7 +12,7 @@
             <p v-if="audioMessage" class="ll-muted ll-small" role="status">{{ audioMessage }} <button v-if="audioFailed" type="button" @click="pronounce">重试发音</button></p>
             <div class="dict-area">
                 <DictItem v-for="(cp, i) in components" :key="cp.id" :loading="loadings[i]" :name="cp.name" :id="cp.id" :default-open="i === 0">
-                    <KeepAlive><Component @loading="loading" :is="cp.type" :word="word" v-show="shows[i]" /></KeepAlive>
+                    <KeepAlive><Component @loading="loading" @definition="rememberDefinition" :is="cp.type" :word="word" v-show="shows[i]" /></KeepAlive>
                 </DictItem>
                 <p v-if="!components.length" class="ll-empty">尚未启用词典，请在插件设置中选择。</p>
                 <p v-else-if="!word" class="ll-empty">在学习模式中划选词句，或输入后按 Enter 查询。</p>
@@ -31,6 +31,8 @@ import DictItem from "./DictItem.vue";
 import PluginType from "@/plugin";
 import { dicts } from "@dict/list";
 import { playAudio, pronounce as speak, onPronunciation, stopPronunciation } from "@/utils/helpers";
+import type { PanelCapture } from "@/lingualeaf/runtime";
+import type { EventMap } from "@/constant";
 
 /** 当前查词面板所属插件 */
 const plugin = getCurrentInstance().appContext.config.globalProperties.plugin as PluginType;
@@ -110,8 +112,31 @@ function appendHistory() {
 
 let inputWord = ref("");
 let word = ref("");
+/** 词典结果可先于学习面板打开，保留当前查询的简明释义 */
+let latestDefinition: { word: string; meaning: string } | undefined;
+/** 已确认接收释义的收录请求，和左侧手工查询区分开 */
+let meaningCapture: PanelCapture | undefined;
+
+/** 仅向当前词句对应的新词表单发送有道释义 */
+function publishDefinition(): void {
+    if (!plugin.settings.autoFillMeaning || !plugin.settings.dictionaries.youdao.enable || !latestDefinition?.meaning ||
+        !meaningCapture || meaningCapture.isEdit || !meaningCapture.valid() ||
+        word.value !== latestDefinition.word || meaningCapture.model.expression !== latestDefinition.word) return;
+    window.dispatchEvent(new CustomEvent<EventMap["lingualeaf-lookup-meaning"]["detail"]>("lingualeaf-lookup-meaning", {
+        detail: { captureId: meaningCapture.id, expression: latestDefinition.word, meaning: latestDefinition.meaning },
+    }));
+}
+
+/** 接收本次有道查询的结果，复用已有请求 */
+function rememberDefinition(definition: { word: string; meaning: string }): void {
+    if (definition.word !== word.value) return;
+    latestDefinition = definition;
+    publishDefinition();
+}
+
 const onSearch = async (evt: CustomEvent) => {
     let text = evt.detail.selection;
+    meaningCapture = evt.type === "obsidian-langr-search" ? evt.detail.leafCapture : undefined;
     // 首版法语只支持手工收录，不自动发送到已有英语词典。
     if (evt.detail.leafCapture && !evt.detail.leafCapture.card.language.startsWith("en")) {
         inputWord.value = text; word.value = ""; return;
@@ -119,6 +144,8 @@ const onSearch = async (evt: CustomEvent) => {
     word.value = text;
     inputWord.value = text;
     appendHistory();
+    // 词典先返回时，等学习面板同步接收收录请求后再投递释义。
+    queueMicrotask(publishDefinition);
 };
 
 function handleSearch() {
@@ -151,7 +178,7 @@ function handleClick(evt: MouseEvent) {
 }
 
 
-watch(word, () => { stopPronunciation("search"); audioMessage.value = ""; audioFailed.value = false; }, { flush: "sync" });
+watch(word, () => { latestDefinition = undefined; stopPronunciation("search"); audioMessage.value = ""; audioFailed.value = false; }, { flush: "sync" });
 
 onMounted(() => {
     addEventListener('obsidian-langr-search', onSearch);
