@@ -1,0 +1,77 @@
+src/settings.ts
+  s_abbaa593c32ca8::t_7c042765486877 100
+  s_abbaa593c32ca8::t_8bf7accd0578fd 99,101-103
+src/dictionary/youdao/meaning-test.ts
+  s_abbaa593c32ca8::t_836b33efb29e0d 10-16
+  s_abbaa593c32ca8::t_7c042765486877 2,21-35
+  s_abbaa593c32ca8::t_e170420e9a6a8f 1,3-9,17-20,36-37
+src/lingualeaf/article.ts
+  s_abbaa593c32ca8::t_93aeb993649646 286,289-298
+src/lingualeaf/reading-block.ts
+  s_abbaa593c32ca8::t_02685f4b7fe575 22
+  s_abbaa593c32ca8::t_55153d0ef6de0f 2,17,21,72-75
+src/lingualeaf/review/modal-test.ts
+  s_abbaa593c32ca8::t_4a936e56c263d8 174-182,186-187
+src/lingualeaf/config.ts
+  s_abbaa593c32ca8::t_8bf7accd0578fd 19-20,48-49
+src/lingualeaf/library-test.ts
+  s_abbaa593c32ca8::t_4a936e56c263d8 29,42-52
+src/lingualeaf/storage.ts
+  s_abbaa593c32ca8::t_8608050a7db652 25-26
+src/lingualeaf/query-command-test.ts
+  s_abbaa593c32ca8::t_b85f948892bb9d 31,48,139-196
+  s_abbaa593c32ca8::t_1af02995f40eb6 25-26,126-138,273,281,309
+src/dictionary/youdao/View.vue
+  s_abbaa593c32ca8::t_7c042765486877 26,72
+  s_abbaa593c32ca8::t_8bf7accd0578fd 39,181
+src/lingualeaf/selection-query-test.ts
+  s_abbaa593c32ca8::t_1289d869d64a1c 81-87
+  s_abbaa593c32ca8::t_02685f4b7fe575 112
+src/lingualeaf/review/modal.ts
+  s_abbaa593c32ca8::t_93aeb993649646 302-305,316-320,327,329-331
+src/lingualeaf/reading-block-test.ts
+  s_abbaa593c32ca8::t_c86957ae63665a 65-87
+src/lingualeaf/source-locator.ts
+  s_abbaa593c32ca8::t_c86957ae63665a 77
+  s_abbaa593c32ca8::t_55153d0ef6de0f 31-42,47,62-66,69-76,78,81,92-93,95,97-99,112-131,169
+src/constant.ts
+  s_abbaa593c32ca8::t_e96704f9302f8a 4
+  s_abbaa593c32ca8::t_8bf7accd0578fd 5-6
+src/lingualeaf/legacy-adapter.ts
+  s_abbaa593c32ca8::t_8608050a7db652 98-108,115-116,140-149,151-152,155,157,163-165
+  s_abbaa593c32ca8::t_d8f3c2ff8b76cc 166
+src/dictionary/youdao/meaning.ts
+  s_abbaa593c32ca8::t_7c042765486877 18-23
+  s_abbaa593c32ca8::t_8bf7accd0578fd 2-6,10,17
+  s_abbaa593c32ca8::t_836b33efb29e0d 1,7-9,11-16
+src/lingualeaf/runtime.ts
+  s_abbaa593c32ca8::t_02685f4b7fe575 17,88,218,224
+  s_abbaa593c32ca8::t_e96704f9302f8a 77,213,219,225,228,267,270-271,285,305,323
+src/views/SearchPanel.vue
+  s_abbaa593c32ca8::t_8248759dd029b6 15,34-35,115-136,139,147-148,181
+src/views/LearnPanel.vue
+  s_abbaa593c32ca8::t_e96704f9302f8a 9,40,61-62,172-180
+  s_abbaa593c32ca8::t_8248759dd029b6 65-66,93-98,108,127,131,181-187
+src/lingualeaf/config-test.ts
+  s_abbaa593c32ca8::t_e170420e9a6a8f 29-34
+src/lingualeaf/host-test.ts
+  s_abbaa593c32ca8::t_4a936e56c263d8 6,58-88
+src/lingualeaf/review/review.css
+  s_abbaa593c32ca8::t_93aeb993649646 28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d61083b1cdfe7715c8f28bd6d4dedc1dfd8c4d24",
+  "prompts": {},
+  "sessions": {
+    "s_abbaa593c32ca8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26403-bd97-7361-98f4-e81400db47db",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "dingxinyi.2 <dingxinyi.2@jd.com>"
+    }
+  }
+}
