@@ -1,0 +1,25 @@
+src/lingualeaf/article.ts
+  s_abbaa593c32ca8::t_f405fe793a11db 21-25,28,128-137
+src/lingualeaf/core-test.ts
+  s_abbaa593c32ca8::t_c4341b95839c0b 30-48
+src/lingualeaf/reading-block-test.ts
+  s_abbaa593c32ca8::t_82e0adf936abff 52
+src/lingualeaf/source-locator.ts
+  s_abbaa593c32ca8::t_ac877fadb17db6 1,58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f496c9fe6eded99d74c29382a79eb1535da35937",
+  "prompts": {},
+  "sessions": {
+    "s_abbaa593c32ca8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26403-bd97-7361-98f4-e81400db47db",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "dingxinyi.2 <dingxinyi.2@jd.com>"
+    }
+  }
+}
