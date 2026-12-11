@@ -49,7 +49,7 @@ describe("阅读结构适配", () => {
     });
     it("标题和逐项译文按结构邻接配对，多段翻译完整保留", () => {
         // 此样例覆盖原方案的编号列表、实体、行内强调和缩进译文。
-        const source = '## Should you accept **contributions**?\n\n> [!translation]-\n> 是否接受贡献？\n>\n> 第二段译文。\n\n1. Mostly accepting LLMs as neutral tools.\n\n   > [!translation]-\n   > 基本接受。\n\n2. Finding a [compromise](https://example.test)&#x20;or choosing not to act.\n\n   > [!translation]-\n   > 寻求折中。';
+        const source = '## Should you accept **contributions**?\n\n> [!translation]-\n> 是否接受贡献？\n>\n> 第二段译文。\n\n1. Mostly accepting LLMs as neutral tools.\n\n   > [!translation]-\n   > 基本接受。\n\n2. Finding a [compromise](https://example.test)&#x20;or choosing not to act.\n\n   > [!translation]-\n   > 寻求[折中](https://example.test)。';
         const blocks = sourceBlocks(source);
         expect(blocks[0]).toMatchObject({ kind: 'heading', text: 'Should you accept contributions?', translation: '是否接受贡献？\n\n第二段译文。' });
         expect(blocks[1].translation).toBe('基本接受。');

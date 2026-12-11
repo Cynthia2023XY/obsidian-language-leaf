@@ -18,9 +18,14 @@ function contextText(value: string): string {
 export function decodeCardLine(value: string): string {
     return value.replace(/&#58;/g, ":").replace(/&#61;/g, "=").replace(/&#63;/g, "?").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 }
+/** 将正文和译文中的行内链接或图片转换为显示文字 */
+export function stripInlineLinks(value: string): string {
+    // 同时识别标准括号和剪藏文本中带反斜杠的括号，保留链接外的标点。
+    return value.replace(/!?\[((?:\\.|[^\]\\\r\n])*)\](?:\((?:\\.|[^()\\\r\n]|\((?:\\.|[^()\\\r\n])*\))*\)|\\\((?:\\.|[^()\\\r\n]|\((?:\\.|[^()\\\r\n])*\))*?\\?\))/g, "$1");
+}
 /** 从 Markdown 表示提取用于选区定位的可读文本 */
 export function plainText(value: string): string {
-    return decodeTextEntities(value).replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    return stripInlineLinks(decodeTextEntities(value))
         .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2").replace(/\[\[([^\]]+)\]\]/g, "$1")
         .replace(/[*_`]/g, "").replace(/&(?:amp|lt|gt|quot|apos|nbsp);/g, entity => ({ "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'", "&nbsp;": " " }[entity] || entity)).replace(/\s+/g, " ").trim();
 }
@@ -120,11 +125,16 @@ export function extractContext(source: string, selected: string, outline: string
     if (candidates.length !== 1) throw new Error(candidates.length ? "选区来源重复，请缩小选区或通过所在段落查询" : "无法唯一定位正文，请在普通段落中重新选择");
     // 当前段落后只能跟一个明确的 translation callout。
     const current = candidates[0];
-    // 翻译必须位于紧随的块，不能跨标题和其他正文找译文。
-    const next = paragraphs[current.index + 1] || "";
-    // 仅接受整块引用，避免把其他段落吞进译文。
-    const translation = /^>\s*\[!translation\][+-]?[^\n]*\r?\n/i.test(next) && next.split(/\r?\n/).every(line => !line.trim() || /^>/.test(line))
-        ? next.split(/\r?\n/).slice(1).map(line => line.replace(/^>\s?/, "")).join("\n").trim() : "";
+    // 仅接受完整译文引用块，避免把其他段落吞进译文。
+    const isTranslation = (block: string): boolean => /^>\s*\[!translation\][+-]?[^\n]*\r?\n/i.test(block) && block.split(/\r?\n/).every(line => !line.trim() || /^>/.test(line));
+    // 当前段和扩展段都从紧随的折叠块读取译文，保留链接文字与段内换行。
+    const translationAt = (index: number): string => {
+        // 翻译必须紧随正文，不能跨标题和其他正文查找。
+        const block = paragraphs[index + 1] || "";
+        return isTranslation(block) ? block.split(/\r?\n/).slice(1).map(line => stripInlineLinks(line.replace(/^>\s?/, ""))).join("\n").trim() : "";
+    };
+    // 划词段落对应的现成译文。
+    const translation = translationAt(current.index);
     const anchor = plainText(current.paragraph);
     const original = contextText(current.paragraph);
     const selectedText = plainText(selected);
@@ -136,11 +146,6 @@ export function extractContext(source: string, selected: string, outline: string
         (parts[target].text.match(/[\p{L}\p{N}]+(?:['’−-][\p{L}\p{N}]+)*/gu) || []).length >= config.shortSentenceThreshold) {
         return { sentence: original, translation, outline, anchor };
     }
-    const isTranslation = (block: string): boolean => /^>\s*\[!translation\][+-]?[^\n]*\r?\n/i.test(block) && block.split(/\r?\n/).every(line => !line.trim() || /^>/.test(line));
-    const translationAt = (index: number): string => {
-        const block = paragraphs[index + 1] || "";
-        return isTranslation(block) ? block.split(/\r?\n/).slice(1).map(line => line.replace(/^>\s?/, "")).join("\n").trim() : "";
-    };
     const neighbor = (direction: number, needed: number): Array<{ text: string; translation: string }> => {
         const chunks: Array<{ text: string; translation: string }> = [];
         let index = current.index + direction;

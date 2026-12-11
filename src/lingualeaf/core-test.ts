@@ -27,6 +27,25 @@ describe("普通 Markdown 上下文与双语对齐", () => {
         const source = "The old bookmark was gone. In its place was paper.\n\n> [!translation]-\n> 旧书签不见了。\n> 换成了一张纸。";
         expect(extractContext(source, "In its place", "线索")).toEqual({ sentence: "The old bookmark was gone. In its place was paper.", translation: "旧书签不见了。\n换成了一张纸。", outline: "线索", anchor: "The old bookmark was gone. In its place was paper." });
     });
+    it("划词收录只带入原句和译文中的链接文字，并保留相邻译文的换行", () => {
+        // 模拟双语剪藏中的行内链接，以及复制后带反斜杠的链接。
+        const source = [
+            "Mortality was [already declining](https://example.com/report(1937).pdf).",
+            "",
+            "> [!translation]-",
+            "> 死亡率[已在下降](https://example.com/report(1937).pdf)。",
+            "",
+            "The decline then accelerated.",
+            "",
+            "> [!translation]-",
+            String.raw`> 后来[降幅]\(https\://example.com/decline.pdf)更大。`,
+            String.raw`> 另见[补充数据]\(https\://example.com/data.pdf\)。`,
+        ].join("\n");
+        expect(extractContext(source, "already declining", "", "Mortality was already declining.")).toMatchObject({
+            sentence: "Mortality was already declining.\n\nThe decline then accelerated.",
+            translation: "死亡率已在下降。\n\n后来降幅更大。\n另见补充数据。",
+        });
+    });
     it("原文紧随翻译且文件头有空行时按独立段落定位", () => {
         // 与指定双语文章相同的排版：frontmatter 后无空行，翻译前也无空行。
         const source = "\n---\ndate created: today\n---\nThere is **wealth** in a career.\n> [!translation]-\n> 职业中的财富。\n\nAnother career.\n> [!translation]-\n> 另一份职业。";

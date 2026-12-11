@@ -1,4 +1,4 @@
-import { fencedBlocks, articleBody, extractContext, plainText } from "./article";
+import { fencedBlocks, articleBody, extractContext, plainText, stripInlineLinks } from "./article";
 import type { ContextOptions } from "./article";
 import type { ArticleContext } from "./domain";
 import type { ReadingBlock, ReadingBlockKind } from "./reading-block";
@@ -55,7 +55,7 @@ export function sourceBlocks(source: string): SourceBlock[] {
             // 只有同层级邻接，或者缩进在列表项内才允许配对。
             const target = adjacent && (adjacent.kind === "list" ? indent > adjacent.indent : indent === adjacent.indent) ? adjacent : undefined;
             while (index + 1 < lines.length && (new RegExp(`^ {${indent}}>`, "u")).test(lines[index + 1])) translated.push(lines[++index].replace(/^\s*>\s?/, ""));
-            if (target) target.translation = translated.join("\n").trim();
+            if (target) target.translation = translated.map(stripInlineLinks).join("\n").trim();
             current = undefined; adjacent = undefined; continue;
         }
         // 标题、列表标记由结构识别去除，正文里的数字和反斜杠保留。
