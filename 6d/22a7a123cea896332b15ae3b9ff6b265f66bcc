@@ -1,0 +1,34 @@
+src/lingualeaf/review/review.css
+  s_74a6323e0aa740::t_221af1d127eba1 28,30-31,34-35,39
+  s_74a6323e0aa740::t_edcb5e813a4cc7 24,40-42,49
+  s_74a6323e0aa740::t_85ac7a4099ace9 23,26-27,29,32-33,36-38,43-45
+src/lingualeaf/review/modal-test.ts
+  s_74a6323e0aa740::t_221af1d127eba1 131-134,137-145
+src/lingualeaf/review/modal.ts
+  s_74a6323e0aa740::t_17305ddd1fbb7a 192
+  s_74a6323e0aa740::t_221af1d127eba1 10,191,193-195,233,237,239-241
+src/lingualeaf/review/shortcuts.ts
+  s_74a6323e0aa740::t_221af1d127eba1 73-75,78,80,84
+styles.css
+  s_74a6323e0aa740::t_93335ccff3c2cb 998,1003
+  s_74a6323e0aa740::t_9d862d44e28ca2 986-987,1015-1021
+  s_74a6323e0aa740::t_4be4318b115bb0 994,997,1000,1004-1008,1011,1013,1022-1028
+  s_74a6323e0aa740::t_9fcc006f19ca97 1014
+  s_74a6323e0aa740::t_1fba15fa1921c5 1001
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6d22a7a123cea896332b15ae3b9ff6b265f66bcc",
+  "prompts": {},
+  "sessions": {
+    "s_74a6323e0aa740": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ac0b-3b74-7412-be3c-c006e4af81c9",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "dingxinyi.2 <dingxinyi.2@jd.com>"
+    }
+  }
+}
