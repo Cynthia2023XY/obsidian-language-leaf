@@ -128,9 +128,21 @@ describe("真实复习弹窗 DOM 行为", () => {
         setup.plugin.settings.reviewSpaceRating = 3;
         setup.modal.open();
         await settle();
+        // 翻面按钮只显示操作名称，悬停时也不展示快捷键。
+        const revealButton = button(setup.modal, "显示答案");
+        expect(revealButton.textContent).toBe("显示答案");
+        expect(revealButton.title).toBe("");
         expect(setup.modal.runReviewAction(3, true)).toBe(false);
         document.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", cancelable: true }));
-        expect(setup.modal.contentEl.textContent).toContain("记得 · ↑ / W / 空格");
+        // 评分按钮仅展示评分和间隔，读屏仍可获取空格评分绑定。
+        const grades = setup.modal.contentEl.querySelectorAll<HTMLButtonElement>(".ll-review-grades button");
+        expect(Array.from(grades, item => item.querySelector("span")?.textContent)).toEqual(["不记得", "不确定", "记得", "简单"]);
+        for (const item of grades) {
+            expect(item.querySelector("small")?.textContent).toBeTruthy();
+            expect(item.querySelector("kbd")).toBeNull();
+            expect(item.title).toBe("");
+        }
+        expect(grades[2].getAttribute("aria-keyshortcuts")).toBe("ArrowUp W Space");
         expect(setup.modal.runReviewAction("reveal", true)).toBe(false);
         expect(setup.modal.runReviewAction(3, true)).toBe(true);
         document.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", repeat: true, cancelable: true }));

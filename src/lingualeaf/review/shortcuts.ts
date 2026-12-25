@@ -70,24 +70,16 @@ export function reviewKey(event: KeyboardEvent, revealed: boolean, bindings: Ret
     return matches.length === 1 ? matches[0].action : undefined;
 }
 
-/** 把当前绑定转换为按钮提示和辅助技术可读的快捷键 */
-export function reviewKeyHints(action: ReviewAction, bindings: ReturnType<typeof reviewBindings>) {
-    // 使用方向符号节省底部评分按钮的空间。
-    const arrows: Record<string, string> = { ArrowLeft: "←", ArrowDown: "↓", ArrowUp: "↑", ArrowRight: "→" };
-    // 一项操作可以保留多个别名，重复空格只显示一次。
-    const labels = new Set<string>();
-    // ARIA 使用实际键名，而不是图标和翻译后的显示文本。
+/** 为读屏软件提供当前操作的实际绑定，按钮只显示操作文案 */
+export function reviewAriaShortcuts(action: ReviewAction, bindings: ReturnType<typeof reviewBindings>): string {
+    // 同一评分可能同时绑定默认键和用户指定的空格键。
     const accessible = new Set<string>();
-
     for (const hotkey of bindings.find(binding => binding.action === action)?.hotkeys ?? []) {
-        // 按宿主平台转换抽象修饰键。
+        // 将宿主的修饰键转换为辅助技术识别的名称。
         const modifiers = hotkey.modifiers.map(modifier => modifier === "Mod" ? Platform.isMacOS ? "Meta" : "Ctrl" : modifier);
-        // 空格在 ARIA 和按钮文案中各自有明确名称。
+        // 兼容按物理键码保存的字母和空格。
         const key = (hotkey.code ?? hotkey.key).replace(/^Key([A-Z])$/, "$1");
-        // Mac 组合键里显示与 Obsidian 一致的 Command 符号。
-        const displayModifiers = modifiers.map(modifier => modifier === "Meta" && Platform.isMacOS ? "⌘" : modifier);
-        labels.add([...displayModifiers, arrows[key] ?? (key === " " || key === "Space" ? "空格" : key)].join("+"));
         accessible.add([...modifiers.map(modifier => modifier === "Ctrl" ? "Control" : modifier), key === " " ? "Space" : key].join("+"));
     }
-    return { label: [...labels].join(" / "), aria: [...accessible].join(" ") };
+    return [...accessible].join(" ");
 }

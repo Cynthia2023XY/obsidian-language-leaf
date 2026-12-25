@@ -20,14 +20,33 @@
 .ll-review-answer details { margin: 12px 0; color: var(--text-muted); }
 .ll-review-answer details p { color: var(--text-normal); line-height: 1.65; white-space: pre-wrap; }
 .ll-review-footer { border-top: 1px solid var(--background-modifier-border); padding: 18px 0 8px; margin-top: 10px; flex-shrink: 0; }
-.ll-review-reveal { width: 100%; height: 48px; }
+/* 按钮按复习区的实际宽度排布，两个复习布局共用断点。 */
+.ll-review-modal .modal-content { container: review-panel / inline-size; }
 .ll-review-grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.ll-review-grades button { height: 62px; display: flex; flex-direction: column; gap: 6px; padding: 8px 4px; }
-.ll-review-grades small { opacity: .72; font-size: 12px; }
+.ll-review-footer button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    height: 62px;
+    padding: 8px 4px;
+    text-align: center;
+    white-space: nowrap;
+}
+.ll-review-footer .ll-review-reveal { width: 100%; height: 48px; }
+.ll-review-grades small { opacity: .76; font-size: 12px; font-weight: 400; }
+@container review-panel (max-width: 460px) {
+    /* 双行评分时提前为翻面留出同样的高度，避免答案出现后正文跳动。 */
+    .ll-review-modal .ll-review-footer { display: grid; align-items: center; min-height: 141px; box-sizing: border-box; }
+    .ll-review-grades { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .ll-review-grades button { height: 54px; }
+}
 .ll-review-modal textarea { display: block; width: 100%; min-height: 64px; margin: 8px 0 14px; }
 .ll-review-modal .ll-review-edit-expression { display: block; width: 100%; margin: 8px 0 14px; }
 .ll-review-error { color: var(--text-error); }
-@media (max-width: 520px) { .ll-review-modal .ll-review-header { font-size: 20px; gap: 4px 12px; } .ll-review-body { padding: 24px 0 16px; } .ll-review-grades { gap: 5px; } .ll-review-grades button { font-size: 13px; } }
+@media (max-width: 520px) { .ll-review-modal .ll-review-header { font-size: 20px; gap: 4px 12px; } .ll-review-body { padding: 24px 0 16px; } .ll-review-grades button { font-size: 13px; } }
 
 /* 语境对照：原句先展示，释义和译文在揭晓后展示；窄窗口自动纵排。 */
 .ll-review-context { width: min(980px, 94vw); container-type: inline-size; }
