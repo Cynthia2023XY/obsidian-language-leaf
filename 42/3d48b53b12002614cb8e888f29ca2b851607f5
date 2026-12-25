@@ -1,0 +1,27 @@
+versions.json
+  s_74a6323e0aa740::t_7574e571429eea 16-17
+package.json
+  s_74a6323e0aa740::t_7574e571429eea 3
+docs/releases/0.8.0.md
+  s_74a6323e0aa740::t_7574e571429eea 1-8
+manifest.json
+  s_74a6323e0aa740::t_7574e571429eea 4
+package-lock.json
+  s_74a6323e0aa740::t_20a43dcd0c7817 3,9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "423d48b53b12002614cb8e888f29ca2b851607f5",
+  "prompts": {},
+  "sessions": {
+    "s_74a6323e0aa740": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ac0b-3b74-7412-be3c-c006e4af81c9",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "dingxinyi.2 <dingxinyi.2@jd.com>"
+    }
+  }
+}
