@@ -2,12 +2,15 @@ import { createEmptyCard, fsrs, State } from "ts-fsrs";
 import type { Card, Grade } from "ts-fsrs";
 import type { FilePort } from "../storage";
 
+/** FSRS 四档评分与原有方向键、左手键的对应关系 */
 export const GRADES = [
-    { rating: 1, label: "不记得", key: "ArrowLeft", arrow: "←" },
-    { rating: 2, label: "不确定", key: "ArrowDown", arrow: "↓" },
-    { rating: 3, label: "记得", key: "ArrowUp", arrow: "↑" },
-    { rating: 4, label: "简单", key: "ArrowRight", arrow: "→" },
+    { rating: 1, label: "不记得", key: "ArrowLeft", leftKey: "A" },
+    { rating: 2, label: "不确定", key: "ArrowDown", leftKey: "S" },
+    { rating: 3, label: "记得", key: "ArrowUp", leftKey: "W" },
+    { rating: 4, label: "简单", key: "ArrowRight", leftKey: "D" },
 ] as const;
+/** 内置复习接受的四档 FSRS 评分 */
+export type ReviewRating = typeof GRADES[number]["rating"];
 export type SavedCard = Omit<Card, "due" | "last_review"> & { due: string; last_review?: string };
 export interface ReviewState { revision: number; card: SavedCard; suspended: boolean }
 export interface ReviewEvent { schema: 1; id: string; cardId: string; at: string; scheduledAt?: string; algorithm?: "FSRS-6"; parameterVersion?: "leaf-1"; session: string; kind: "grade" | "undo" | "suspend" | "import"; before: ReviewState; after: ReviewState; rating?: number; undoes?: string; library: "ts-fsrs@5.4.1"; retention: number }
@@ -45,12 +48,6 @@ export function studyDay(date: Date, calendar?: { timeZone: string; rolloverHour
     // 四点之前归属前一个学习日。
     const day = new Date(Date.UTC(value("year"), value("month") - 1, value("day") - (value("hour") < calendar.rolloverHour ? 1 : 0)));
     return `${day.getUTCFullYear()}-${day.getUTCMonth() + 1}-${day.getUTCDate()}`;
-}
-export function reviewKey(event: KeyboardEvent, revealed: boolean): number | "reveal" | undefined {
-    const target = event.target as HTMLElement;
-    if (event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || target?.closest?.("input,textarea,select,button,[contenteditable='true']")) return;
-    if (event.code === "Space" && !revealed) return "reveal";
-    return revealed ? GRADES.find(grade => grade.key === event.key)?.rating : undefined;
 }
 export function interval(card: SavedCard, now: Date): string {
     const minutes = Math.max(1, Math.round((Date.parse(card.due) - now.getTime()) / 60000));

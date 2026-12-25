@@ -1009,6 +1009,11 @@ body.is-mobile .callout[data-callout=translation] .callout-title {
   min-height: 64px;
   margin: 8px 0 14px;
 }
+.ll-review-modal .ll-review-edit-expression {
+  display: block;
+  width: 100%;
+  margin: 8px 0 14px;
+}
 .ll-review-error {
   color: var(--text-error);
 }

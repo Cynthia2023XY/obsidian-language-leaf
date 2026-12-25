@@ -6,7 +6,9 @@ import { newId } from "../domain";
 import { animateReveal } from "./reveal-motion";
 import { onPronunciation, stopPronunciation } from "../../utils/helpers";
 import { MigrationService } from "./migration";
-import { GRADES, interval, reviewKey } from "./engine";
+import { GRADES, interval } from "./engine";
+import { reviewBindings, reviewKey, reviewKeyHints } from "./shortcuts";
+import type { ReviewAction } from "./shortcuts";
 import type { Prepared, ReviewEvent, ReviewState } from "./engine";
 import { ReviewService } from "./service";
 import { renderNoteMarkdown } from "../note-markdown";
@@ -40,18 +42,34 @@ export class ReviewModal extends Modal {
     private sessionKey(): string { return `${this.plugin.lingualeaf.host.library ? this.plugin.settings.learning.vaultId + "-" : ""}${this.source || "all"}`; }
     /** 界面状态变更后保存会话断点 */
     private async checkpoint(): Promise<void> { await this.service.checkpoint(this.sessionKey(), this.session, this.skipped); }
-    private key = (event: KeyboardEvent): void => {
-        if (this.busy || this.closed || this.pending) return;
-        const action = reviewKey(event, this.revealed);
-        if (action === undefined) return;
-        event.preventDefault(); event.stopPropagation();
-        if (action === "reveal") this.reveal(); else void this.grade(action);
-    };
+    /** 命令面板和弹窗快捷键共用卡片状态检查与操作入口 */
+    runReviewAction(action: ReviewAction, checking: boolean): boolean {
+        if (this.closed || this.busy || this.pending || !this.current || !this.prepared
+            || (action !== "reveal") !== this.revealed) return false;
+        if (!checking) {
+            if (action === "reveal") this.reveal();
+            else void this.grade(action);
+        }
+        return true;
+    }
+
+    /** 获取面板所在设备当前使用的复习键位 */
+    private bindings() {
+        return reviewBindings(this.app, this.plugin.manifest.id, this.plugin.settings.reviewSpaceRating);
+    }
+
     constructor(private plugin: LinguaLeaf, private source?: string) {
         super(plugin.app);
         this.layout = plugin.settings.review.layout === "context" ? "context" : "focus";
         this.service = new ReviewService(plugin.lingualeaf.host.port, plugin.settings.learning.dataFolder, plugin.lingualeaf.host.library);
         this.store = this.service.store;
+        // Obsidian 只在本弹窗处于活动状态时调用此作用域，关闭和被其他弹窗覆盖时自动让出按键。
+        this.scope.register(null, null, (event, context) => {
+            if (this.closed || this.busy || this.pending || !this.prepared) return;
+            // 每次按键读取原生设置，用户更改组合键无需重启 Obsidian。
+            const action = reviewKey(event, this.revealed, this.bindings(), context);
+            if (action !== undefined && this.runReviewAction(action, false)) return false;
+        });
     }
     onOpen(): void {
         this.modalEl.addClass("ll-review-modal");
@@ -59,7 +77,6 @@ export class ReviewModal extends Modal {
         this.titleEl.addClass("ll-review-header");
         this.titleEl.setText(this.layout === "context" ? "语叶 · 语境对照" : "语叶 · 词句复习");
         this.contentEl.createDiv({ text: "正在准备复习卡片…", cls: "ll-review-state ll-review-loading", attr: { role: "status" } });
-        document.addEventListener("keydown", this.key, true);
         this.audioUnsubscribe = onPronunciation(state => {
             if (state.owner !== "review" || this.closed) return;
             const status = this.contentEl.querySelector<HTMLElement>(".ll-pronunciation-status");
@@ -74,7 +91,6 @@ export class ReviewModal extends Modal {
         this.cancelRevealMotion?.();
         this.closed = true; this.turn++;
         this.audioUnsubscribe?.(); stopPronunciation("review");
-        document.removeEventListener("keydown", this.key, true);
         if (this.timer) window.clearTimeout(this.timer);
         this.plugin.reviewModal = undefined;
         this.contentEl.empty();
@@ -172,7 +188,11 @@ export class ReviewModal extends Modal {
             answer.createEl("p", { text: "先想一想，再揭晓答案。", cls: "ll-review-recall" });
         } else body.createDiv({ cls: "ll-review-answer" });
         const footer = this.contentEl.createDiv({ cls: "ll-review-footer" });
-        this.button(footer, "显示答案 · 空格", () => this.reveal(), "mod-cta ll-review-reveal");
+        // 原生设置中删除或替换键位后，按钮也显示实际可用的快捷键。
+        const revealKey = reviewKeyHints("reveal", this.bindings());
+        // 将实际绑定同时暴露给辅助技术。
+        const revealButton = this.button(footer, revealKey.label ? `显示答案 · ${revealKey.label}` : "显示答案", () => this.reveal(), "mod-cta ll-review-reveal");
+        if (revealKey.aria) revealButton.setAttribute("aria-keyshortcuts", revealKey.aria);
         const actions = this.contentEl.createDiv({ cls: "ll-review-tools" });
         this.button(actions, "本轮跳过", () => { this.skipped.add(selected.item.card.id); void this.checkpoint().then(() => this.refresh()).catch(error => this.fail(error)); });
         this.button(actions, "暂停此卡", () => { void this.suspend(selected.item.card.id, selected.state, true); });
@@ -210,11 +230,15 @@ export class ReviewModal extends Modal {
         }
         for (const entry of (card.sentences || []).slice(1)) { const detail = extras.createEl("details"); detail.createEl("summary", { text: "补充例句" }); detail.createEl("p", { text: entry.text }); detail.createEl("p", { text: entry.trans }); }
         const footer = this.contentEl.querySelector<HTMLElement>(".ll-review-footer"); footer.empty(); footer.addClass("ll-review-grades");
+        // 四个按钮使用同一份配置快照，空格评分也显示在对应按钮上。
+        const bindings = this.bindings();
         for (const grade of GRADES) {
             const button = this.button(footer, "", () => { void this.grade(grade.rating); }, grade.rating === 3 ? "mod-cta" : "");
-            button.createSpan({ text: `${grade.arrow} ${grade.label}` });
+            // 键位和评分文案一起提示，避免把复用的翻面键误当作再次显示答案。
+            const shortcut = reviewKeyHints(grade.rating, bindings);
+            button.createSpan({ text: shortcut.label ? `${grade.label} · ${shortcut.label}` : grade.label });
+            if (shortcut.aria) button.setAttribute("aria-keyshortcuts", shortcut.aria);
             button.createEl("small", { text: interval(this.prepared.choices[grade.rating], this.prepared.at) });
-            button.setAttribute("aria-keyshortcuts", grade.key);
         }
         if (this.layout === "context") this.cancelRevealMotion = animateReveal(body, previousHeight, [answer, extras]);
     }

@@ -7,10 +7,16 @@ vi.mock("obsidian", () => ({
     Modal: class {
         app: any; modalEl = document.createElement("div"); contentEl = document.createElement("div"); titleEl = document.createElement("h1");
         constructor(app: any) { this.app = app; this.modalEl.append(this.titleEl, this.contentEl); }
-        open() { document.body.append(this.modalEl); (this as any).onOpen(); }
-        close() { (this as any).onClose(); this.modalEl.remove(); }
+        /** 模拟 Obsidian 只在当前弹窗打开时分发快捷键 */
+        scope = { register: (_modifiers: unknown, _key: unknown, handle: (event: KeyboardEvent) => unknown) => {
+            this.handleKey = event => { if (handle(event) === false) event.preventDefault(); };
+        } };
+        /** 模拟宿主对复习作用域的按键分发 */
+        private handleKey: (event: KeyboardEvent) => void;
+        open() { document.body.append(this.modalEl); document.addEventListener("keydown", this.handleKey, true); (this as any).onOpen(); }
+        close() { document.removeEventListener("keydown", this.handleKey, true); (this as any).onClose(); this.modalEl.remove(); }
     },
-    Notice: class {}, TFile: class {},
+    Notice: class {}, TFile: class {}, Platform: { isMacOS: false },
 }));
 beforeAll(() => {
     const prototype = HTMLElement.prototype as any;
@@ -39,7 +45,7 @@ function fixture(layout: "focus" | "context" = "focus") {
         create: async (path: string, text: string) => { if (fail) throw new Error("disk full"); if (files.has(path)) throw new Error("exists"); files.set(path, text); },
     };
     const cards = [{ path: "article.md", card: { id: "card-test", expressionId: "expression-test", owner: "builtin", text: "on the threshold", meaning: "在门槛处", sentence: "A traveler paused.", translation: "旅人停下了。", notes: "笔记", outline: "", kind: "phrase", language: "en", anchor: "" } }];
-    const plugin: any = { app: { workspace: { openLinkText: vi.fn().mockResolvedValue(undefined) } }, settings: { learning: { dataFolder: "Data" }, review: { newLimit: 10, retention: .9, layout }, review_auto_pron: false }, lingualeaf: { host: { port, settings: { dataFolder: "Data" }, openSource: vi.fn().mockResolvedValue(undefined), scan: async () => cards } }, playReviewCardWord: vi.fn() };
+    const plugin: any = { manifest: { id: "language-leaf" }, app: { workspace: { openLinkText: vi.fn().mockResolvedValue(undefined) } }, settings: { learning: { dataFolder: "Data" }, review: { newLimit: 10, retention: .9, layout }, review_auto_pron: false, reviewSpaceRating: 0 }, lingualeaf: { host: { port, settings: { dataFolder: "Data" }, openSource: vi.fn().mockResolvedValue(undefined), scan: async () => cards } }, playReviewCardWord: vi.fn() };
     const modal = new ReviewModal(plugin); plugin.reviewModal = modal;
     return { modal, plugin, files, cards, store: new ReviewStore(port, "Data"), fail: (value: boolean) => { fail = value; } };
 }
@@ -115,6 +121,32 @@ describe("真实复习弹窗 DOM 行为", () => {
         button(setup.modal, "撤销上次评分").click(); await settle();
         expect((await setup.store.state("card-test")).card.state).toBe(0);
         expect(setup.modal.contentEl.textContent).toContain("on the threshold"); setup.modal.close();
+    });
+    it("空格翻面后可再次按下评分，长按和关闭后的按键不会触发", async () => {
+        // 给空格配置「记得」，使用一张新卡观察评分是否确实写入。
+        const setup = fixture();
+        setup.plugin.settings.reviewSpaceRating = 3;
+        setup.modal.open();
+        await settle();
+        expect(setup.modal.runReviewAction(3, true)).toBe(false);
+        document.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", cancelable: true }));
+        expect(setup.modal.contentEl.textContent).toContain("记得 · ↑ / W / 空格");
+        expect(setup.modal.runReviewAction("reveal", true)).toBe(false);
+        expect(setup.modal.runReviewAction(3, true)).toBe(true);
+        document.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", repeat: true, cancelable: true }));
+        expect(await setup.store.events("card-test")).toHaveLength(0);
+        document.dispatchEvent(new KeyboardEvent("keyup", { code: "Space" }));
+        document.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", cancelable: true }));
+        await settle();
+        expect((await setup.store.events("card-test"))[0]?.rating).toBe(3);
+        setup.modal.close();
+        for (const key of ["w", "a", "s", "d", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight", " "]) {
+            // 可取消事件用于验证插件关闭后完全把按键交回编辑器。
+            const event = new KeyboardEvent("keydown", { key, cancelable: true, bubbles: true });
+            document.body.dispatchEvent(event);
+            expect(event.defaultPrevented).toBe(false);
+        }
+        expect(setup.modal.runReviewAction("reveal", true)).toBe(false);
     });
     it("保存失败保持本卡，只允许重试且最终只写一笔", async () => {
         const setup = fixture(); setup.modal.open(); await settle(); button(setup.modal, "显示答案").click(); setup.fail(true);

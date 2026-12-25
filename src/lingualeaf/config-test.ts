@@ -26,7 +26,8 @@ describe("简化配置", () => {
         // 当前数据目录不复用旧数据库或独立调度事件。
         const config = readSettings(null);
         expect(config.learning).toEqual({ language: "en", autoQuerySelection: false, modifier: "shiftKey", deck: "#flashcards", separator: "?", dataFolder: "LinguaLeafData", libraryPath: "", vaultId: "", shortSentenceThreshold: 15, contextSentenceCount: 1 });
-        expect(Object.keys(config).sort()).toEqual(["autoFillMeaning", "auto_pron", "dictionaries", "learning", "review", "review_auto_pron", "review_prons", "speech", "use_machine_trans"]);
+        expect(config.reviewSpaceRating).toBe(0);
+        expect(Object.keys(config).sort()).toEqual(["autoFillMeaning", "auto_pron", "dictionaries", "learning", "review", "reviewSpaceRating", "review_auto_pron", "review_prons", "speech", "use_machine_trans"]);
     });
     it("词典释义自动填充默认关闭，只接受明确启用并可回读", () => {
         expect(readSettings(null).autoFillMeaning).toBe(false);

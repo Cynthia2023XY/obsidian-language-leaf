@@ -12,7 +12,7 @@ Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](
 - Edit the new-word form and save with Command+Enter on macOS or Ctrl+Enter on Windows/Linux. The shortcut applies inside the new-word panel.
 - The selection lookup command works in both editing and reading views.
 - New cards always use the built-in FSRS engine.
-- Built-in FSRS review supports recall and context layouts, audio, daily new-card limits, undo, pause/resume, and source-note navigation. Space reveals the answer; arrow keys rate it after reveal.
+- Built-in FSRS review supports recall and context layouts, audio, daily new-card limits, undo, pause/resume, and source-note navigation. Space reveals the answer. After reveal, rate with A/← (Forgot), S/↓ (Unsure), W/↑ (Remembered), or D/→ (Easy). These keys work in the review dialog. Search for Language Leaf in Obsidian’s Hotkeys settings to set command shortcuts. In Language Leaf settings, choose what pressing Space again after reveal does.
 - Switching a note to editing exits learning mode.
 
 ## Sentence context and repeated captures

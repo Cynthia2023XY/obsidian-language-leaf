@@ -1,5 +1,6 @@
 import { contextOptions } from "./article";
 import type { LeafSettings } from "./host";
+import type { ReviewRating } from "./review/engine";
 
 /** 仅保留当前原生学习流程所需的配置 */
 export interface LeafPluginSettings {
@@ -7,6 +8,8 @@ export interface LeafPluginSettings {
     learning: LeafSettings;
     /** 语叶统一使用内置复习，旧引擎字段读取后归一化 */
     review: { engine: "builtin"; newLimit: number; retention: number; layout: "focus" | "context" };
+    /** 复习答案展开后按空格提交的评分，0 表示不评分 */
+    reviewSpaceRating: 0 | ReviewRating;
     /** 查词后自动播放发音 */
     auto_pron: boolean;
     speech: { enabled: boolean; voice: string };
@@ -33,7 +36,9 @@ export function readSettings(value: unknown): LeafPluginSettings {
     for (const [index, id] of ["youdao", "cambridge", "jukuu", "hjdict", "deepl"].entries()) {
         dictionaries[id] = { enable: typeof data.dictionaries?.[id]?.enable === "boolean" ? data.dictionaries[id].enable : true, priority: index + 1 };
     }
-    return { review: { layout: data.review?.layout === "focus" ? "focus" : "context", engine: "builtin", newLimit: Number.isInteger(data.review?.newLimit) ? Math.max(10, Math.min(200, data.review!.newLimit)) : 100, retention: typeof data.review?.retention === "number" && data.review.retention >= .7 && data.review.retention <= .97 ? data.review.retention : .9 }, learning: { ...contextOptions(learning), language: ["en", "fr"].includes(learning.language) ? learning.language : "en",
+    // 未设置时沿用只用空格揭晓答案的行为。
+    const spaceRating = data.reviewSpaceRating;
+    return { reviewSpaceRating: spaceRating === 1 || spaceRating === 2 || spaceRating === 3 || spaceRating === 4 ? spaceRating : 0, review: { layout: data.review?.layout === "focus" ? "focus" : "context", engine: "builtin", newLimit: Number.isInteger(data.review?.newLimit) ? Math.max(10, Math.min(200, data.review!.newLimit)) : 100, retention: typeof data.review?.retention === "number" && data.review.retention >= .7 && data.review.retention <= .97 ? data.review.retention : .9 }, learning: { ...contextOptions(learning), language: ["en", "fr"].includes(learning.language) ? learning.language : "en",
         autoQuerySelection: learning.autoQuerySelection === true,
         modifier: ["shiftKey", "ctrlKey", "altKey", "metaKey"].includes(learning.modifier) ? learning.modifier : "shiftKey",
         deck: typeof learning.deck === "string" && /^#[\p{L}\p{N}_/-]+$/u.test(learning.deck) ? learning.deck : "#flashcards",

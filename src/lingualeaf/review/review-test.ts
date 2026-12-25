@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyCard, fsrs } from "ts-fsrs";
-import { GRADES, hydrate, interval, prepare, priority, ReviewStore, reviewKey, serialize, studyDay } from "./engine";
+import { GRADES, hydrate, interval, prepare, priority, ReviewStore, serialize, studyDay } from "./engine";
+import { reviewBindings, reviewKey } from "./shortcuts";
 import type { ReviewEvent, ReviewState } from "./engine";
 import type { FilePort } from "../storage";
 const now = new Date("2026-10-26T12:00:00Z");
@@ -19,7 +20,10 @@ async function event(store: ReviewStore, id = "op-1"): Promise<ReviewEvent> {
     const before = await store.state("card-1"); const prepared = prepare("card-1", before, now, .9);
     return { schema: 1, id, cardId: "card-1", at: now.toISOString(), session: "test", kind: "grade", before, after: { ...before, revision: before.revision + 1, card: prepared.choices[3] }, rating: 3, library: "ts-fsrs@5.4.1", retention: .9 };
 }
-describe("FSRS 适配与方向键", () => {
+/** 未设置原生快捷键时使用面板默认绑定 */
+const defaultBindings = reviewBindings({} as Parameters<typeof reviewBindings>[0], "language-leaf", 0);
+
+describe("FSRS 适配与复习快捷键", () => {
     it("四档预览与固定版本库计算一致", () => {
         const state: ReviewState = { revision: 0, suspended: false, card: serialize(createEmptyCard(now)) };
         const prepared = prepare("x", state, now, .9);
@@ -40,20 +44,45 @@ describe("FSRS 适配与方向键", () => {
         expect(Date.parse(prepared.choices[3].due)).toBeGreaterThan(Date.parse(state.card.due));
     });
     it("未揭晓时方向键不能评分，空格只负责揭晓", () => {
-        expect(reviewKey(new KeyboardEvent("keydown", { key: "ArrowLeft" }), false)).toBeUndefined();
-        expect(reviewKey(new KeyboardEvent("keydown", { code: "Space" }), false)).toBe("reveal");
-        expect(reviewKey(new KeyboardEvent("keydown", { code: "Space" }), true)).toBeUndefined();
+        expect(reviewKey(new KeyboardEvent("keydown", { key: "ArrowLeft" }), false, defaultBindings)).toBeUndefined();
+        expect(reviewKey(new KeyboardEvent("keydown", { code: "Space" }), false, defaultBindings)).toBe("reveal");
+        expect(reviewKey(new KeyboardEvent("keydown", { code: "Space" }), true, defaultBindings)).toBeUndefined();
     });
     it("左下上右对应不记得、不确定、记得、简单", () => {
         expect(GRADES.map(grade => grade.label)).toEqual(["不记得", "不确定", "记得", "简单"]);
-        for (const grade of GRADES) expect(reviewKey(new KeyboardEvent("keydown", { key: grade.key }), true)).toBe(grade.rating);
+        for (const grade of GRADES) {
+            expect(reviewKey(new KeyboardEvent("keydown", { key: grade.key }), true, defaultBindings)).toBe(grade.rating);
+            expect(reviewKey(new KeyboardEvent("keydown", { key: grade.leftKey.toLowerCase() }), true, defaultBindings)).toBe(grade.rating);
+        }
     });
     it("忽略长按、组合输入和修饰键", () => {
-        for (const flags of [{ repeat: true }, { isComposing: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }]) expect(reviewKey(new KeyboardEvent("keydown", { key: "ArrowRight", ...flags }), true)).toBeUndefined();
+        for (const flags of [{ repeat: true }, { isComposing: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }]) expect(reviewKey(new KeyboardEvent("keydown", { key: "ArrowRight", ...flags }), true, defaultBindings)).toBeUndefined();
     });
     it("编辑输入框内的方向键保持原用途", () => {
         const input = document.createElement("textarea"); const key = new KeyboardEvent("keydown", { key: "ArrowDown" }); input.dispatchEvent(key);
-        expect(reviewKey(key, true)).toBeUndefined();
+        expect(reviewKey(key, true, defaultBindings)).toBeUndefined();
+    });
+    it("原生绑定可跨阶段共用，同阶段评分冲突时不提交", () => {
+        // 使用原生设置中为不同复习命令写入的同一个组合键。
+        const shared = { modifiers: ["Ctrl"], key: "J" };
+        // 模拟用户自定义、清空和修改键位后，宿主返回的实际配置。
+        const custom = new Map([
+            ["language-leaf:review-reveal-answer", [shared]],
+            ["language-leaf:review-grade-2", []],
+            ["language-leaf:review-grade-3", [shared]],
+        ]);
+        // 直接读取宿主当前已加载的设置，避免用过期的配置快照。
+        const app = { hotkeyManager: { getHotkeys: (id: string) => custom.get(id) } } as unknown as Parameters<typeof reviewBindings>[0];
+        // 组合键在翻面前和翻面后分别触发可用操作。
+        const key = new KeyboardEvent("keydown", { key: "j", ctrlKey: true });
+        // 空列表表示用户明确删除评分键，替换后也不应恢复内置空格。
+        const bindings = reviewBindings(app, "language-leaf", 0);
+        expect(reviewKey(key, false, bindings)).toBe("reveal");
+        expect(reviewKey(key, true, bindings)).toBe(3);
+        expect(reviewKey(new KeyboardEvent("keydown", { code: "Space" }), false, bindings)).toBeUndefined();
+        expect(reviewKey(new KeyboardEvent("keydown", { key: "s" }), true, bindings)).toBeUndefined();
+        custom.set("language-leaf:review-grade-2", [shared]);
+        expect(reviewKey(key, true, reviewBindings(app, "language-leaf", 0))).toBeUndefined();
     });
     it("学习与重学排在到期复习和新卡前", () => {
         const state: ReviewState = { revision: 0, suspended: false, card: serialize(createEmptyCard(now)) };

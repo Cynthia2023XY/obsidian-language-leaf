@@ -7,6 +7,7 @@ import { SettingsWriter } from "./lingualeaf/settings-writer";
 import { pronounce, onPronunciation, stopPronunciation } from "./utils/helpers";
 import { voiceId } from "./lingualeaf/pronunciation/providers";
 import type { SettingsChange } from "./lingualeaf/settings-writer";
+import { GRADES } from "./lingualeaf/review/engine";
 
 /** 以原生 Obsidian 控件呈现学习、查词和内置复习的最小设置 */
 export class SettingTab extends PluginSettingTab {
@@ -34,7 +35,7 @@ export class SettingTab extends PluginSettingTab {
     }
     /** 新版宿主提供的是单行容器；内部使用独立块级容器承载整页设置。 */
     getSettingDefinitions(): SettingDefinitionItem[] {
-        return [{ name: "Language Leaf", aliases: ["学习语言", "划词修饰键", "划选后自动查词", "短句单词数阈值", "前后扩展句数", "查词自动发音", "发音口音", "查词词典", "词句复习", "每日新卡片上限"], render: setting => {
+        return [{ name: "Language Leaf", aliases: ["学习语言", "划词修饰键", "划选后自动查词", "短句单词数阈值", "前后扩展句数", "查词自动发音", "发音口音", "查词词典", "词句复习", "揭晓后按空格", "每日新卡片上限"], render: setting => {
             setting.settingEl.empty();
             setting.settingEl.addClass("ll-settings-host");
             this.renderSettings(setting.settingEl.createDiv({ cls: "ll-settings-content" }));
@@ -107,6 +108,19 @@ export class SettingTab extends PluginSettingTab {
             new Setting(container).setName(dictionary.name).setDesc(dictionary.description).addToggle(control => control.setValue(draft.dictionaries[id].enable).onChange(value => { this.updateSettings(settings => { settings.dictionaries[id].enable = value; }); }));
         }
         new Setting(container).setName("词句复习").setHeading();
+        new Setting(container)
+            .setName("揭晓后按空格")
+            .setDesc("复习弹窗内，松开空格后再按一次可直接评分。其他绑定请到 Obsidian 的「设置 → 快捷键」搜索 Language Leaf，四档评分请使用不同键位。")
+            .addDropdown(control => {
+                control.addOption("0", "不评分");
+                // 复用评分按钮文案，确保设置与面板上的四档含义一致。
+                for (const grade of GRADES) control.addOption(String(grade.rating), grade.label);
+                control.setValue(String(draft.reviewSpaceRating)).onChange(value => {
+                    this.updateSettings(settings => {
+                        settings.reviewSpaceRating = GRADES.find(grade => String(grade.rating) === value)?.rating ?? 0;
+                    });
+                });
+            });
         new Setting(container).setName("复习样式").setDesc("用于内置 FSRS 复习。专注回忆：揭晓后显示语境；语境对照：先看原句，揭晓后并排显示释义和译文。更改后重新打开复习窗口生效。").addDropdown(control => control.addOptions({ focus: "专注回忆", context: "语境对照" }).setValue(draft.review.layout).onChange(value => { this.updateSettings(settings => { settings.review.layout = value as typeof draft.review.layout; }); }));
         new Setting(container).setName("每日新卡片上限").setDesc(this.plugin.lingualeaf.host.library ? "10–200，默认 100；按学习库统一的时区与切日时间计算，各窗口共用额度。到期复习不受此限制。" : "10–200，默认 100；每天凌晨 4 点按本机时区重置。到期复习不受此限制。").addText(control => control.setValue(String(draft.review.newLimit)).onChange(value => { const number = Number(value); if (value.trim() && Number.isInteger(number) && number >= 10 && number <= 200) this.updateSettings(settings => { settings.review.newLimit = number; }); }));
         new Setting(container).setName("目标记忆保持率").setDesc("70%–97%，默认 90%。越高，复习越频繁。").addSlider(control => control.setLimits(70, 97, 1).setValue(Math.round(draft.review.retention * 100)).setDynamicTooltip().onChange(value => { this.updateSettings(settings => { settings.review.retention = value / 100; }); }));

@@ -17,6 +17,7 @@ import { report } from "./lingualeaf/ui";
 import { pronounce, disposePronunciation, configureSpeech } from "./utils/helpers";
 import store from "./store";
 import { ReviewModal } from "./lingualeaf/review/modal";
+import { REVIEW_COMMANDS } from "./lingualeaf/review/shortcuts";
 
 /** 原生文章学习、词典面板和 SR 随文闪卡的插件入口 */
 export default class LinguaLeaf extends Plugin {
@@ -97,6 +98,18 @@ export default class LinguaLeaf extends Plugin {
             stage = "注册学习命令与运行时事件";
             this.logLifecycle(stage, "开始");
             this.lingualeaf.load();
+            // 只注册命令。Obsidian 的全局默认键可能吞掉普通输入，即使命令因弹窗关闭而拒绝执行。
+            for (const command of REVIEW_COMMANDS) {
+                this.addCommand({
+                    id: command.id,
+                    name: command.name,
+                    checkCallback: checking => {
+                        // 另一个 Obsidian 窗口正在编辑时，不能操作后台窗口的复习卡。
+                        const modal = this.reviewModal;
+                        return modal?.modalEl.ownerDocument.hasFocus() ? modal.runReviewAction(command.action, checking) : false;
+                    },
+                });
+            }
             this.addCommand({ id: "review-built-in", name: "开始词句复习", callback: () => this.openReview() });
             this.addCommand({ id: "review-current-article", name: "复习当前文章词句", callback: () => { const view = this.app.workspace.getActiveViewOfType(MarkdownView); if (view?.file) this.openReview(view.file.path); else new Notice("请先打开一篇文章"); } });
             this.addRibbonIcon("layers", "开始词句复习", () => this.openReview());
