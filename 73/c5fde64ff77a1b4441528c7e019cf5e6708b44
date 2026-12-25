@@ -1,0 +1,56 @@
+src/lingualeaf/review/modal.ts
+  s_14c51dbd26ef0f::t_eb2643158c358f 9-11,45-60,66-72,191-195,233-234,237
+  s_74a6323e0aa740::t_f87bfed2472846 238-240
+src/plugin.ts
+  s_14c51dbd26ef0f::t_b7cd45e3df9bbf 102-112
+  s_74a6323e0aa740::t_148aa5fa82a25f 20,101
+src/lingualeaf/config-test.ts
+  s_74a6323e0aa740::t_82bc010417b52c 29-30
+styles.css
+  s_74a6323e0aa740::t_c7400debafe724 1012-1016
+src/lingualeaf/review/engine.ts
+  s_14c51dbd26ef0f::t_b7cd45e3df9bbf 5,7-10,12-13
+src/lingualeaf/config.ts
+  s_14c51dbd26ef0f::t_b7cd45e3df9bbf 3,11-12,39-41
+README.md
+  s_74a6323e0aa740::t_6c80bc5c9f297e 15
+README.zh-CN.md
+  s_74a6323e0aa740::t_6c80bc5c9f297e 47
+src/lingualeaf/review/shortcuts.ts
+  s_14c51dbd26ef0f::t_b7cd45e3df9bbf 1-27,31-53,55-72,75,93
+  s_74a6323e0aa740::t_6c80bc5c9f297e 28,73-74,76-92
+  s_14c51dbd26ef0f::t_96e83382f87b8d 29-30,54
+src/settings.ts
+  s_14c51dbd26ef0f::t_b7cd45e3df9bbf 10,38,111-123
+src/lingualeaf/review/modal-test.ts
+  s_74a6323e0aa740::t_82bc010417b52c 48
+  s_14c51dbd26ef0f::t_96e83382f87b8d 125-150
+  s_14c51dbd26ef0f::t_eb2643158c358f 10-17,19
+src/lingualeaf/review/review-test.ts
+  s_14c51dbd26ef0f::t_96e83382f87b8d 26,64-85
+  s_14c51dbd26ef0f::t_eb2643158c358f 3-4,23-25,47-49,53-56,59,63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "73c5fde64ff77a1b4441528c7e019cf5e6708b44",
+  "prompts": {},
+  "sessions": {
+    "s_14c51dbd26ef0f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2537a-ed92-7d12-9c9b-6be4cb8319a4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    },
+    "s_74a6323e0aa740": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ac0b-3b74-7412-be3c-c006e4af81c9",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "dingxinyi.2 <dingxinyi.2@jd.com>"
+    }
+  }
+}
